@@ -38,3 +38,6 @@ frontend/coverage/
 
 # OS
 .DS_Store
+
+# Private planning notes
+docs/
