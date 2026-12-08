@@ -4,7 +4,12 @@ from typing import Any
 
 import structlog
 from botocore.config import Config
-from botocore.exceptions import ClientError
+from botocore.exceptions import (
+    ClientError,
+    ConnectTimeoutError,
+    EndpointConnectionError,
+    ReadTimeoutError,
+)
 from pydantic import ValidationError
 
 from app.config import get_settings
@@ -21,6 +26,58 @@ MAX_ATTEMPTS = 2
 
 class _InvalidResponse(Exception):
     """The model answered, but the answer could not be parsed or failed validation."""
+
+
+class BedrockError(RuntimeError):
+    """Bedrock could not be reached or refused the call.
+
+    `code` is the AWS error code (or a botocore failure mapped to one) so callers can pick
+    a status. The message is safe to show a user: it never contains AWS error text or any
+    resume content. A RuntimeError subclass, so existing `except RuntimeError` still works.
+    """
+
+    def __init__(self, code: str, message: str, retryable: bool = False) -> None:
+        super().__init__(message)
+        self.code = code
+        self.retryable = retryable
+
+
+_MSG_BUSY = "AI service is busy — try again shortly"
+_MSG_TIMEOUT = "AI analysis timed out — try again in 30 seconds"
+_MSG_UNAVAILABLE = "AI service is unavailable — try again shortly"
+_MSG_FAILED = "AI analysis failed"
+
+# AWS error code -> (user-facing message, retryable). Any other code gets _MSG_FAILED.
+_AWS_ERRORS = {
+    "ThrottlingException": (_MSG_BUSY, True),
+    "ModelTimeoutException": (_MSG_TIMEOUT, True),
+}
+
+
+def _to_bedrock_error(exc: Exception) -> BedrockError:
+    """Log a failed Converse call (server side only) and map it to a BedrockError."""
+    if isinstance(exc, ClientError):
+        error = exc.response.get("Error", {})
+        meta = exc.response.get("ResponseMetadata", {})
+        code = error.get("Code") or "UnknownError"
+        logger.error(
+            "bedrock_failed",
+            code=code,
+            status=meta.get("HTTPStatusCode"),
+            request_id=meta.get("RequestId"),
+            message=error.get("Message"),
+        )
+        message, retryable = _AWS_ERRORS.get(code, (_MSG_FAILED, False))
+        return BedrockError(code, message, retryable)
+
+    if isinstance(exc, ReadTimeoutError):
+        logger.error("bedrock_failed", code="ModelTimeoutException", reason="read_timeout")
+        return BedrockError("ModelTimeoutException", _MSG_TIMEOUT, retryable=True)
+
+    logger.error(
+        "bedrock_failed", code="ServiceUnavailableException", reason=type(exc).__name__
+    )
+    return BedrockError("ServiceUnavailableException", _MSG_UNAVAILABLE, retryable=True)
 
 SYSTEM_PROMPT = """You are an expert resume analyst and career coach.
 Analyze the provided resume against the job description and respond with valid JSON only.
@@ -203,11 +260,9 @@ def analyze_resume(resume_text: str, job_description: str) -> dict:  # type: ign
     for attempt in range(1, MAX_ATTEMPTS + 1):
         try:
             response = client.converse(**request)
-        except ClientError as e:
-            # AWS errors are not retried here: botocore already retries transient ones
-            error = e.response.get("Error", {})
-            logger.error("bedrock_failed", code=error.get("Code"), message=error.get("Message"))
-            raise RuntimeError("AI analysis failed") from e
+        except (ClientError, ReadTimeoutError, ConnectTimeoutError, EndpointConnectionError) as e:
+            # Not retried here: botocore already retries transient failures
+            raise _to_bedrock_error(e) from e
 
         try:
             result = _validated_result(response, settings.bedrock_use_tool)
