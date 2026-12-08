@@ -1,14 +1,18 @@
 import json
 import re
+from typing import Any
 
 import structlog
 from botocore.config import Config
 from botocore.exceptions import ClientError
 
 from app.config import get_settings
+from app.models.responses import AnalysisPayload
 from app.services.s3_service import _get_client
 
 logger = structlog.get_logger(__name__)
+
+TOOL_NAME = "submit_analysis"
 
 SYSTEM_PROMPT = """You are an expert resume analyst and career coach.
 Analyze the provided resume against the job description and respond with valid JSON only.
@@ -60,34 +64,63 @@ def _bedrock_client():  # type: ignore[no-untyped-def]
     )
 
 
-def analyze_resume(resume_text: str, job_description: str) -> dict:  # type: ignore[type-arg]
-    """Call Bedrock (Converse API) to analyze resume against job description."""
-    settings = get_settings()
+def _inline_refs(schema: dict[str, Any]) -> dict[str, Any]:
+    """Return the schema with every `$ref` replaced by its definition and `$defs` removed.
 
-    client = _bedrock_client()
+    Pydantic emits nested models as `$defs` plus `$ref`. Inlining them keeps the tool
+    schema self-contained, so it does not depend on the service resolving references.
+    """
+    defs = schema.get("$defs", {})
 
-    user_message = ANALYSIS_PROMPT.format(
-        resume_text=resume_text[:6000],
-        job_description=job_description[:2000],
-    )
+    def resolve(node: Any) -> Any:
+        if isinstance(node, dict):
+            if "$ref" in node:
+                return resolve(defs[node["$ref"].rsplit("/", 1)[-1]])
+            return {key: resolve(value) for key, value in node.items() if key != "$defs"}
+        if isinstance(node, list):
+            return [resolve(item) for item in node]
+        return node
 
-    logger.info("bedrock_invoke", model=settings.bedrock_model_id)
+    resolved: dict[str, Any] = resolve(schema)
+    return resolved
 
+
+def _tool_config() -> dict[str, Any]:
+    """Converse toolConfig that forces the model to answer through `submit_analysis`."""
+    return {
+        "tools": [
+            {
+                "toolSpec": {
+                    "name": TOOL_NAME,
+                    "description": "Submit the structured resume analysis.",
+                    "inputSchema": {"json": _inline_refs(AnalysisPayload.model_json_schema())},
+                }
+            }
+        ],
+        "toolChoice": {"tool": {"name": TOOL_NAME}},
+    }
+
+
+def _tool_input(response: dict[str, Any]) -> dict[str, Any] | None:
+    """Return the `submit_analysis` arguments from a Converse response, or None if absent."""
     try:
-        response = client.converse(
-            modelId=settings.bedrock_model_id,
-            system=[{"text": SYSTEM_PROMPT}],
-            messages=[{"role": "user", "content": [{"text": user_message}]}],
-            inferenceConfig={
-                "maxTokens": settings.bedrock_max_tokens,
-                "temperature": settings.bedrock_temperature,
-            },
-        )
-    except ClientError as e:
-        error = e.response.get("Error", {})
-        logger.error("bedrock_failed", code=error.get("Code"), message=error.get("Message"))
-        raise RuntimeError("AI analysis failed") from e
+        blocks = response["output"]["message"]["content"]
+    except (KeyError, TypeError):
+        return None
+    for block in blocks:
+        tool_use = block.get("toolUse") if isinstance(block, dict) else None
+        if (
+            tool_use
+            and tool_use.get("name") == TOOL_NAME
+            and isinstance(tool_use.get("input"), dict)
+        ):
+            tool_input: dict[str, Any] = tool_use["input"]
+            return tool_input
+    return None
 
+
+def _parse_text(response: dict[str, Any]) -> dict[str, Any]:
+    """Prompt-and-parse path: pull JSON out of the first text block."""
     try:
         content = response["output"]["message"]["content"][0]["text"]
     except (KeyError, IndexError, TypeError) as e:
@@ -105,11 +138,51 @@ def analyze_resume(resume_text: str, job_description: str) -> dict:  # type: ign
     logger.info("bedrock_response_received", content_length=len(content))
 
     try:
-        result: dict = json.loads(content)  # type: ignore[type-arg]
+        result: dict[str, Any] = json.loads(content)
     except json.JSONDecodeError as e:
         # Log the length only: the model output can echo resume details
         logger.error("bedrock_parse_failed", content_length=len(content))
         raise RuntimeError("Failed to parse AI response — try again") from e
+    return result
+
+
+def analyze_resume(resume_text: str, job_description: str) -> dict:  # type: ignore[type-arg]
+    """Call Bedrock (Converse API) to analyze resume against job description."""
+    settings = get_settings()
+
+    client = _bedrock_client()
+
+    user_message = ANALYSIS_PROMPT.format(
+        resume_text=resume_text[:6000],
+        job_description=job_description[:2000],
+    )
+
+    request: dict[str, Any] = {
+        "modelId": settings.bedrock_model_id,
+        "system": [{"text": SYSTEM_PROMPT}],
+        "messages": [{"role": "user", "content": [{"text": user_message}]}],
+        "inferenceConfig": {
+            "maxTokens": settings.bedrock_max_tokens,
+            "temperature": settings.bedrock_temperature,
+        },
+    }
+    if settings.bedrock_use_tool:
+        request["toolConfig"] = _tool_config()
+
+    logger.info("bedrock_invoke", model=settings.bedrock_model_id, use_tool=settings.bedrock_use_tool)
+
+    try:
+        response = client.converse(**request)
+    except ClientError as e:
+        error = e.response.get("Error", {})
+        logger.error("bedrock_failed", code=error.get("Code"), message=error.get("Message"))
+        raise RuntimeError("AI analysis failed") from e
+
+    result = _tool_input(response) if settings.bedrock_use_tool else None
+    if result is None:
+        if settings.bedrock_use_tool:
+            logger.warning("bedrock_tool_use_missing")
+        result = _parse_text(response)
 
     logger.info("bedrock_complete", overall_score=result.get("overall_score"))
     return result

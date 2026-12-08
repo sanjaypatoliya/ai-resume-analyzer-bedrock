@@ -30,6 +30,19 @@ def converse_response(text: str) -> dict:
     }
 
 
+def tool_response(tool_input: dict, name: str = "submit_analysis") -> dict:
+    """A Converse response where the model called the tool."""
+    return {
+        "output": {
+            "message": {
+                "role": "assistant",
+                "content": [{"toolUse": {"toolUseId": "tooluse_1", "name": name, "input": tool_input}}],
+            }
+        },
+        "stopReason": "tool_use",
+    }
+
+
 @pytest.fixture
 def client():
     """Stub the bedrock-runtime client returned by _bedrock_client."""
@@ -103,3 +116,81 @@ class TestAnalyzeResume:
         text = client.converse.call_args.kwargs["messages"][0]["content"][0]["text"]
         assert "R" * 6000 in text and "R" * 6001 not in text
         assert "J" * 2000 in text and "J" * 2001 not in text
+
+
+def _find_key(node, key):
+    """True if `key` appears anywhere in a nested dict/list."""
+    if isinstance(node, dict):
+        return key in node or any(_find_key(v, key) for v in node.values())
+    if isinstance(node, list):
+        return any(_find_key(v, key) for v in node)
+    return False
+
+
+class TestToolUse:
+    def test_returns_tool_input_without_text_parsing(self, client):
+        client.converse.return_value = tool_response(VALID_RESPONSE)
+
+        result = analyze_resume("Resume text", "Job description")
+
+        assert result == VALID_RESPONSE
+
+    def test_request_forces_the_tool(self, client):
+        client.converse.return_value = tool_response(VALID_RESPONSE)
+
+        analyze_resume("Resume text", "Job description")
+
+        tool_config = client.converse.call_args.kwargs["toolConfig"]
+        (tool,) = tool_config["tools"]
+        assert tool["toolSpec"]["name"] == "submit_analysis"
+        assert tool_config["toolChoice"] == {"tool": {"name": "submit_analysis"}}
+
+    def test_tool_schema_describes_the_analysis_fields(self, client):
+        client.converse.return_value = tool_response(VALID_RESPONSE)
+
+        analyze_resume("Resume text", "Job description")
+
+        schema = client.converse.call_args.kwargs["toolConfig"]["tools"][0]["toolSpec"]["inputSchema"]["json"]
+        assert schema["type"] == "object"
+        assert set(schema["properties"]) == {
+            "overall_score", "categories", "skills", "experience", "education", "suggestions",
+        }
+        # Nested models are inlined, so the schema has no references
+        assert not _find_key(schema, "$ref")
+        assert not _find_key(schema, "$defs")
+        assert schema["properties"]["categories"]["items"]["properties"]["name"]["type"] == "string"
+
+    def test_falls_back_to_text_when_no_tool_call(self, client):
+        client.converse.return_value = converse_response(json.dumps(VALID_RESPONSE))
+
+        result = analyze_resume("Resume text", "Job description")
+
+        assert result["overall_score"] == 72
+
+    def test_falls_back_to_text_when_a_different_tool_was_called(self, client):
+        client.converse.return_value = tool_response({"x": 1}, name="other_tool")
+
+        with pytest.raises(RuntimeError, match="Failed to parse AI response"):
+            analyze_resume("Resume text", "Job description")
+
+    def test_no_tool_config_when_tool_use_disabled(self, client, monkeypatch):
+        from app.config import get_settings
+
+        monkeypatch.setenv("BEDROCK_USE_TOOL", "false")
+        get_settings.cache_clear()
+        client.converse.return_value = converse_response(json.dumps(VALID_RESPONSE))
+
+        result = analyze_resume("Resume text", "Job description")
+
+        assert "toolConfig" not in client.converse.call_args.kwargs
+        assert result["overall_score"] == 72
+
+    def test_tool_use_disabled_ignores_a_tool_call(self, client, monkeypatch):
+        from app.config import get_settings
+
+        monkeypatch.setenv("BEDROCK_USE_TOOL", "false")
+        get_settings.cache_clear()
+        client.converse.return_value = tool_response(VALID_RESPONSE)
+
+        with pytest.raises(RuntimeError, match="Failed to parse AI response"):
+            analyze_resume("Resume text", "Job description")
