@@ -4,6 +4,7 @@ from datetime import datetime, timezone
 
 import boto3
 import structlog
+from botocore.config import Config
 from botocore.exceptions import ClientError
 
 from app.config import get_settings
@@ -11,21 +12,36 @@ from app.config import get_settings
 logger = structlog.get_logger(__name__)
 
 
-def _get_client(service: str):  # type: ignore[no-untyped-def]
+def _get_client(  # type: ignore[no-untyped-def]
+    service: str,
+    region: str | None = None,
+    config: Config | None = None,
+):
+    """Build a boto3 client for `service`.
+
+    `region` overrides `aws_region` (for example Bedrock's own region) and `config`
+    sets botocore options such as timeouts and retries. Both are optional, so existing
+    callers get the same client as before.
+    """
     settings = get_settings()
+    region_name = region or settings.aws_region
 
     # Use named profile if set, otherwise fall back to explicit keys or env defaults
     if settings.aws_profile:
-        session = boto3.Session(profile_name=settings.aws_profile, region_name=settings.aws_region)
+        session = boto3.Session(profile_name=settings.aws_profile, region_name=region_name)
         kwargs = {"endpoint_url": settings.aws_endpoint_url} if settings.aws_endpoint_url else {}
+        if config:
+            kwargs["config"] = config
         return session.client(service, **kwargs)
 
-    kwargs = {"region_name": settings.aws_region}
+    kwargs = {"region_name": region_name}
     if settings.aws_access_key_id:
         kwargs["aws_access_key_id"] = settings.aws_access_key_id
         kwargs["aws_secret_access_key"] = settings.aws_secret_access_key
     if settings.aws_endpoint_url:
         kwargs["endpoint_url"] = settings.aws_endpoint_url
+    if config:
+        kwargs["config"] = config
     return boto3.client(service, **kwargs)
 
 
