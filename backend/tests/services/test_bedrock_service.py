@@ -194,3 +194,138 @@ class TestToolUse:
 
         with pytest.raises(RuntimeError, match="Failed to parse AI response"):
             analyze_resume("Resume text", "Job description")
+
+
+def _without(data: dict, key: str) -> dict:
+    return {k: v for k, v in data.items() if k != key}
+
+
+class TestValidationAndRetry:
+    def test_returns_validated_dict_with_same_keys(self, client):
+        client.converse.return_value = tool_response(VALID_RESPONSE)
+
+        result = analyze_resume("Resume text", "Job description")
+
+        assert result == VALID_RESPONSE
+        assert isinstance(result, dict)
+
+    def test_drops_extra_keys(self, client):
+        client.converse.return_value = tool_response({**VALID_RESPONSE, "extra": "ignored"})
+
+        result = analyze_resume("Resume text", "Job description")
+
+        assert "extra" not in result
+
+    def test_retries_once_then_returns_good_result(self, client):
+        client.converse.side_effect = [
+            tool_response(_without(VALID_RESPONSE, "skills")),
+            tool_response(VALID_RESPONSE),
+        ]
+
+        result = analyze_resume("Resume text", "Job description")
+
+        assert result == VALID_RESPONSE
+        assert client.converse.call_count == 2
+
+    def test_retry_sends_the_same_request(self, client):
+        client.converse.side_effect = [
+            converse_response("not json"),
+            tool_response(VALID_RESPONSE),
+        ]
+
+        analyze_resume("Resume text", "Job description")
+
+        first, second = client.converse.call_args_list
+        assert first.kwargs == second.kwargs
+
+    def test_gives_up_after_two_attempts(self, client):
+        client.converse.return_value = tool_response(_without(VALID_RESPONSE, "skills"))
+
+        with pytest.raises(RuntimeError, match="Failed to parse AI response"):
+            analyze_resume("Resume text", "Job description")
+
+        assert client.converse.call_count == 2
+
+    def test_wrong_type_in_tool_input_is_retried(self, client):
+        client.converse.side_effect = [
+            tool_response({**VALID_RESPONSE, "overall_score": "high"}),
+            tool_response(VALID_RESPONSE),
+        ]
+
+        result = analyze_resume("Resume text", "Job description")
+
+        assert result["overall_score"] == 72
+        assert client.converse.call_count == 2
+
+    def test_non_integer_score_is_retried(self, client):
+        client.converse.side_effect = [
+            tool_response({**VALID_RESPONSE, "overall_score": 72.5}),
+            tool_response(VALID_RESPONSE),
+        ]
+
+        analyze_resume("Resume text", "Job description")
+
+        assert client.converse.call_count == 2
+
+    def test_valid_json_text_that_fails_validation_is_retried(self, client):
+        client.converse.side_effect = [
+            converse_response(json.dumps({"overall_score": 50})),
+            converse_response(json.dumps(VALID_RESPONSE)),
+        ]
+
+        result = analyze_resume("Resume text", "Job description")
+
+        assert result == VALID_RESPONSE
+        assert client.converse.call_count == 2
+
+    def test_json_list_instead_of_object_is_retried(self, client):
+        client.converse.side_effect = [
+            converse_response("[1, 2, 3]"),  # valid JSON, but a list, not an object
+            converse_response(json.dumps(VALID_RESPONSE)),
+        ]
+
+        analyze_resume("Resume text", "Job description")
+
+        assert client.converse.call_count == 2
+
+    def test_unexpected_shape_is_retried(self, client):
+        client.converse.side_effect = [{"output": {}}, tool_response(VALID_RESPONSE)]
+
+        analyze_resume("Resume text", "Job description")
+
+        assert client.converse.call_count == 2
+
+    def test_client_error_is_not_retried(self, client):
+        client.converse.side_effect = ClientError(
+            {"Error": {"Code": "ThrottlingException", "Message": "Too many requests"}},
+            "Converse",
+        )
+
+        with pytest.raises(RuntimeError, match="AI analysis failed"):
+            analyze_resume("Resume text", "Job description")
+
+        assert client.converse.call_count == 1
+
+    def test_client_error_on_retry_is_raised(self, client):
+        client.converse.side_effect = [
+            tool_response(_without(VALID_RESPONSE, "skills")),
+            ClientError({"Error": {"Code": "ModelTimeoutException", "Message": "slow"}}, "Converse"),
+        ]
+
+        with pytest.raises(RuntimeError, match="AI analysis failed"):
+            analyze_resume("Resume text", "Job description")
+
+        assert client.converse.call_count == 2
+
+    def test_validation_logs_do_not_contain_input_values(self, client):
+        from structlog.testing import capture_logs
+
+        secret = "SECRET-RESUME-DETAIL"
+        client.converse.return_value = tool_response({**VALID_RESPONSE, "overall_score": secret})
+
+        with capture_logs() as logs, pytest.raises(RuntimeError):
+            analyze_resume("Resume text", "Job description")
+
+        assert secret not in str(logs)
+        problems = [p for entry in logs for p in entry.get("problems", [])]
+        assert any(p.startswith("overall_score:") for p in problems)
