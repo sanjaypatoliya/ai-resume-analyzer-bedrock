@@ -27,6 +27,7 @@ class Settings(BaseSettings):
     bedrock_temperature: float = 0.1
     bedrock_read_timeout: int = 120         # seconds; botocore default (60) is too short
     bedrock_max_attempts: int = 3           # botocore retry attempts
+    bedrock_use_tool: bool = True           # forced tool use; False = prompt-and-parse only
 
     # DynamoDB
     dynamodb_table: str = "resume-analyzer-results"
