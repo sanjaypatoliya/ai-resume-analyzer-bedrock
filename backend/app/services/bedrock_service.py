@@ -3,8 +3,10 @@ import re
 
 import anthropic
 import structlog
+from botocore.config import Config
 
 from app.config import get_settings
+from app.services.s3_service import _get_client
 
 logger = structlog.get_logger(__name__)
 
@@ -43,6 +45,19 @@ Return a JSON object with exactly this structure:
     "<specific actionable improvement 3>"
   ]
 }}"""
+
+
+def _bedrock_client():  # type: ignore[no-untyped-def]
+    """Build the bedrock-runtime client in the Bedrock region with timeout and retry settings."""
+    settings = get_settings()
+    return _get_client(
+        "bedrock-runtime",
+        region=settings.bedrock_region,
+        config=Config(
+            read_timeout=settings.bedrock_read_timeout,
+            retries={"max_attempts": settings.bedrock_max_attempts, "mode": "standard"},
+        ),
+    )
 
 
 def analyze_resume(resume_text: str, job_description: str) -> dict:  # type: ignore[type-arg]
