@@ -2,9 +2,14 @@ import json
 from unittest.mock import MagicMock, patch
 
 import pytest
-from botocore.exceptions import ClientError
+from botocore.exceptions import (
+    ClientError,
+    ConnectTimeoutError,
+    EndpointConnectionError,
+    ReadTimeoutError,
+)
 
-from app.services.bedrock_service import analyze_resume
+from app.services.bedrock_service import BedrockError, analyze_resume
 
 VALID_RESPONSE = {
     "overall_score": 72,
@@ -87,7 +92,7 @@ class TestAnalyzeResume:
             "Converse",
         )
 
-        with pytest.raises(RuntimeError, match="AI analysis failed"):
+        with pytest.raises(BedrockError, match="busy"):
             analyze_resume("Resume text", "Job description")
 
     def test_sends_converse_request(self, client):
@@ -301,7 +306,7 @@ class TestValidationAndRetry:
             "Converse",
         )
 
-        with pytest.raises(RuntimeError, match="AI analysis failed"):
+        with pytest.raises(BedrockError, match="busy"):
             analyze_resume("Resume text", "Job description")
 
         assert client.converse.call_count == 1
@@ -312,7 +317,7 @@ class TestValidationAndRetry:
             ClientError({"Error": {"Code": "ModelTimeoutException", "Message": "slow"}}, "Converse"),
         ]
 
-        with pytest.raises(RuntimeError, match="AI analysis failed"):
+        with pytest.raises(BedrockError, match="timed out"):
             analyze_resume("Resume text", "Job description")
 
         assert client.converse.call_count == 2
@@ -329,3 +334,123 @@ class TestValidationAndRetry:
         assert secret not in str(logs)
         problems = [p for entry in logs for p in entry.get("problems", [])]
         assert any(p.startswith("overall_score:") for p in problems)
+
+
+def aws_error(code: str, message: str = "aws side message", request_id: str = "req-123") -> ClientError:
+    return ClientError(
+        {
+            "Error": {"Code": code, "Message": message},
+            "ResponseMetadata": {"HTTPStatusCode": 400, "RequestId": request_id},
+        },
+        "Converse",
+    )
+
+
+class TestBedrockErrors:
+    @pytest.mark.parametrize(
+        ("aws_code", "message", "retryable"),
+        [
+            ("ThrottlingException", "busy", True),
+            ("ModelTimeoutException", "timed out", True),
+            ("AccessDeniedException", "AI analysis failed", False),
+            ("ValidationException", "AI analysis failed", False),
+            ("SomethingNewException", "AI analysis failed", False),
+        ],
+    )
+    def test_aws_error_codes(self, client, aws_code, message, retryable):
+        client.converse.side_effect = aws_error(aws_code)
+
+        with pytest.raises(BedrockError, match=message) as exc_info:
+            analyze_resume("Resume text", "Job description")
+
+        assert exc_info.value.code == aws_code
+        assert exc_info.value.retryable is retryable
+
+    def test_is_a_runtime_error(self, client):
+        client.converse.side_effect = aws_error("ThrottlingException")
+
+        with pytest.raises(RuntimeError):
+            analyze_resume("Resume text", "Job description")
+
+    def test_chains_the_original_error(self, client):
+        original = aws_error("AccessDeniedException")
+        client.converse.side_effect = original
+
+        with pytest.raises(BedrockError) as exc_info:
+            analyze_resume("Resume text", "Job description")
+
+        assert exc_info.value.__cause__ is original
+
+    def test_missing_error_code_maps_to_unknown(self, client):
+        client.converse.side_effect = ClientError({"Error": {}}, "Converse")
+
+        with pytest.raises(BedrockError) as exc_info:
+            analyze_resume("Resume text", "Job description")
+
+        assert exc_info.value.code == "UnknownError"
+        assert exc_info.value.retryable is False
+
+    def test_read_timeout_maps_to_model_timeout(self, client):
+        client.converse.side_effect = ReadTimeoutError(endpoint_url="https://bedrock-runtime")
+
+        with pytest.raises(BedrockError, match="timed out") as exc_info:
+            analyze_resume("Resume text", "Job description")
+
+        assert exc_info.value.code == "ModelTimeoutException"
+        assert exc_info.value.retryable is True
+
+    @pytest.mark.parametrize(
+        "error",
+        [
+            EndpointConnectionError(endpoint_url="https://bedrock-runtime"),
+            ConnectTimeoutError(endpoint_url="https://bedrock-runtime"),
+        ],
+    )
+    def test_connection_failures_map_to_service_unavailable(self, client, error):
+        client.converse.side_effect = error
+
+        with pytest.raises(BedrockError, match="unavailable") as exc_info:
+            analyze_resume("Resume text", "Job description")
+
+        assert exc_info.value.code == "ServiceUnavailableException"
+        assert exc_info.value.retryable is True
+
+    def test_message_does_not_contain_aws_text(self, client):
+        client.converse.side_effect = aws_error(
+            "ValidationException", message="arn:aws:bedrock:us-east-1:123456789012:secret"
+        )
+
+        with pytest.raises(BedrockError) as exc_info:
+            analyze_resume("Resume text", "Job description")
+
+        assert "123456789012" not in str(exc_info.value)
+        assert "arn:" not in str(exc_info.value)
+
+    def test_logs_code_and_request_id_but_no_prompt_text(self, client):
+        from structlog.testing import capture_logs
+
+        client.converse.side_effect = aws_error("ThrottlingException", request_id="req-abc")
+
+        with capture_logs() as logs, pytest.raises(BedrockError):
+            analyze_resume("SECRET-RESUME-DETAIL", "SECRET-JOB-DETAIL")
+
+        (entry,) = [log for log in logs if log["event"] == "bedrock_failed"]
+        assert entry["code"] == "ThrottlingException"
+        assert entry["request_id"] == "req-abc"
+        assert "SECRET" not in str(logs)
+
+    def test_parse_failure_is_not_a_bedrock_error(self, client):
+        client.converse.return_value = converse_response("not json")
+
+        with pytest.raises(RuntimeError) as exc_info:
+            analyze_resume("Resume text", "Job description")
+
+        assert not isinstance(exc_info.value, BedrockError)
+
+    def test_no_retry_on_aws_error(self, client):
+        client.converse.side_effect = aws_error("ThrottlingException")
+
+        with pytest.raises(BedrockError):
+            analyze_resume("Resume text", "Job description")
+
+        assert client.converse.call_count == 1
