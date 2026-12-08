@@ -1,9 +1,9 @@
 import json
 import re
 
-import anthropic
 import structlog
 from botocore.config import Config
+from botocore.exceptions import ClientError
 
 from app.config import get_settings
 from app.services.s3_service import _get_client
@@ -61,36 +61,38 @@ def _bedrock_client():  # type: ignore[no-untyped-def]
 
 
 def analyze_resume(resume_text: str, job_description: str) -> dict:  # type: ignore[type-arg]
-    """Call Anthropic API directly to analyze resume against job description."""
+    """Call Bedrock (Converse API) to analyze resume against job description."""
     settings = get_settings()
 
-    client = anthropic.Anthropic(api_key=settings.anthropic_api_key.strip())
+    client = _bedrock_client()
 
     user_message = ANALYSIS_PROMPT.format(
         resume_text=resume_text[:6000],
         job_description=job_description[:2000],
     )
 
-    logger.info("anthropic_invoke", model=settings.anthropic_model_id)
+    logger.info("bedrock_invoke", model=settings.bedrock_model_id)
 
     try:
-        response = client.messages.create(
-            model=settings.anthropic_model_id,
-            max_tokens=2000,
-            temperature=0.1,
-            system=SYSTEM_PROMPT,
-            messages=[
-                {"role": "user", "content": user_message}
-            ],
+        response = client.converse(
+            modelId=settings.bedrock_model_id,
+            system=[{"text": SYSTEM_PROMPT}],
+            messages=[{"role": "user", "content": [{"text": user_message}]}],
+            inferenceConfig={
+                "maxTokens": settings.bedrock_max_tokens,
+                "temperature": settings.bedrock_temperature,
+            },
         )
-    except anthropic.APIStatusError as e:
-        logger.error("anthropic_failed", error=str(e), status=e.status_code)
-        raise RuntimeError(f"AI analysis failed: {e}") from e
-    except anthropic.APIConnectionError as e:
-        logger.error("anthropic_connection_error", error=str(e), cause=repr(e.__cause__))
-        raise RuntimeError("AI analysis timed out — try again in 30 seconds") from e
+    except ClientError as e:
+        error = e.response.get("Error", {})
+        logger.error("bedrock_failed", code=error.get("Code"), message=error.get("Message"))
+        raise RuntimeError("AI analysis failed") from e
 
-    content = response.content[0].text
+    try:
+        content = response["output"]["message"]["content"][0]["text"]
+    except (KeyError, IndexError, TypeError) as e:
+        logger.error("bedrock_unexpected_response")
+        raise RuntimeError("Failed to parse AI response — try again") from e
 
     # Strip markdown fences if model adds them
     content = re.sub(r"```json|```", "", content).strip()
@@ -100,13 +102,14 @@ def analyze_resume(resume_text: str, job_description: str) -> dict:  # type: ign
     if match:
         content = match.group(0)
 
-    logger.info("anthropic_response_received", content_length=len(content))
+    logger.info("bedrock_response_received", content_length=len(content))
 
     try:
         result: dict = json.loads(content)  # type: ignore[type-arg]
     except json.JSONDecodeError as e:
-        logger.error("anthropic_parse_failed", content=content[:200])
+        # Log the length only: the model output can echo resume details
+        logger.error("bedrock_parse_failed", content_length=len(content))
         raise RuntimeError("Failed to parse AI response — try again") from e
 
-    logger.info("anthropic_complete", overall_score=result.get("overall_score"))
+    logger.info("bedrock_complete", overall_score=result.get("overall_score"))
     return result
