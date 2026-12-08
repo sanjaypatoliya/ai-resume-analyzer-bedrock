@@ -5,6 +5,7 @@ from typing import Any
 import structlog
 from botocore.config import Config
 from botocore.exceptions import ClientError
+from pydantic import ValidationError
 
 from app.config import get_settings
 from app.models.responses import AnalysisPayload
@@ -13,6 +14,13 @@ from app.services.s3_service import _get_client
 logger = structlog.get_logger(__name__)
 
 TOOL_NAME = "submit_analysis"
+
+# One try plus one retry when the model's answer is unusable
+MAX_ATTEMPTS = 2
+
+
+class _InvalidResponse(Exception):
+    """The model answered, but the answer could not be parsed or failed validation."""
 
 SYSTEM_PROMPT = """You are an expert resume analyst and career coach.
 Analyze the provided resume against the job description and respond with valid JSON only.
@@ -124,8 +132,8 @@ def _parse_text(response: dict[str, Any]) -> dict[str, Any]:
     try:
         content = response["output"]["message"]["content"][0]["text"]
     except (KeyError, IndexError, TypeError) as e:
-        logger.error("bedrock_unexpected_response")
-        raise RuntimeError("Failed to parse AI response — try again") from e
+        logger.warning("bedrock_unexpected_response")
+        raise _InvalidResponse from e
 
     # Strip markdown fences if model adds them
     content = re.sub(r"```json|```", "", content).strip()
@@ -141,9 +149,30 @@ def _parse_text(response: dict[str, Any]) -> dict[str, Any]:
         result: dict[str, Any] = json.loads(content)
     except json.JSONDecodeError as e:
         # Log the length only: the model output can echo resume details
-        logger.error("bedrock_parse_failed", content_length=len(content))
-        raise RuntimeError("Failed to parse AI response — try again") from e
+        logger.warning("bedrock_parse_failed", content_length=len(content))
+        raise _InvalidResponse from e
     return result
+
+
+def _validated_result(response: dict[str, Any], use_tool: bool) -> dict[str, Any]:
+    """Extract the analysis from a Converse response and validate it.
+
+    Raises _InvalidResponse if it cannot be parsed or does not match AnalysisPayload.
+    """
+    result: Any = _tool_input(response) if use_tool else None
+    if result is None:
+        if use_tool:
+            logger.warning("bedrock_tool_use_missing")
+        result = _parse_text(response)
+
+    try:
+        payload = AnalysisPayload.model_validate(result)
+    except ValidationError as e:
+        # Log field locations and error types only: error inputs can echo resume details
+        problems = [f"{'.'.join(str(p) for p in err['loc'])}: {err['type']}" for err in e.errors()]
+        logger.warning("bedrock_validation_failed", problems=problems)
+        raise _InvalidResponse from e
+    return payload.model_dump()
 
 
 def analyze_resume(resume_text: str, job_description: str) -> dict:  # type: ignore[type-arg]
@@ -171,18 +200,23 @@ def analyze_resume(resume_text: str, job_description: str) -> dict:  # type: ign
 
     logger.info("bedrock_invoke", model=settings.bedrock_model_id, use_tool=settings.bedrock_use_tool)
 
-    try:
-        response = client.converse(**request)
-    except ClientError as e:
-        error = e.response.get("Error", {})
-        logger.error("bedrock_failed", code=error.get("Code"), message=error.get("Message"))
-        raise RuntimeError("AI analysis failed") from e
+    for attempt in range(1, MAX_ATTEMPTS + 1):
+        try:
+            response = client.converse(**request)
+        except ClientError as e:
+            # AWS errors are not retried here: botocore already retries transient ones
+            error = e.response.get("Error", {})
+            logger.error("bedrock_failed", code=error.get("Code"), message=error.get("Message"))
+            raise RuntimeError("AI analysis failed") from e
 
-    result = _tool_input(response) if settings.bedrock_use_tool else None
-    if result is None:
-        if settings.bedrock_use_tool:
-            logger.warning("bedrock_tool_use_missing")
-        result = _parse_text(response)
+        try:
+            result = _validated_result(response, settings.bedrock_use_tool)
+        except _InvalidResponse:
+            logger.warning("bedrock_invalid_response", attempt=attempt, max_attempts=MAX_ATTEMPTS)
+            continue
 
-    logger.info("bedrock_complete", overall_score=result.get("overall_score"))
-    return result
+        logger.info("bedrock_complete", overall_score=result.get("overall_score"), attempt=attempt)
+        return result
+
+    logger.error("bedrock_gave_up", attempts=MAX_ATTEMPTS)
+    raise RuntimeError("Failed to parse AI response — try again")
