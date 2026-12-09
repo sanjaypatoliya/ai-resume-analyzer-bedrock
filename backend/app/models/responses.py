@@ -28,6 +28,17 @@ class EducationItem(BaseModel):
     year: str
 
 
+class AnalysisPayload(BaseModel):
+    """The fields the model produces. Used as the tool schema for Bedrock Converse."""
+
+    overall_score: int
+    categories: list[CategoryScore]
+    skills: list[str]
+    experience: list[ExperienceItem]
+    education: list[EducationItem]
+    suggestions: list[str]
+
+
 class AnalysisResult(BaseModel):
     id: str
     overall_score: int
