@@ -33,7 +33,7 @@ async def analyze_resume(body: AnalyzeRequest) -> AnalysisResult:
     1. Verify PDF exists in S3
     2. Extract text via Textract
     3. Analyze with Bedrock (Claude)
-    4. Save result to S3
+    4. Save result to DynamoDB
     5. Return structured result
     """
     if not s3_service.object_exists(body.s3_key):
