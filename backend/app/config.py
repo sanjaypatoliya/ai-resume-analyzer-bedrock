@@ -10,7 +10,7 @@ class Settings(BaseSettings):
 
     # AWS — use profile-based auth (recommended) or explicit keys
     aws_region: str = "us-east-1"
-    aws_profile: str | None = None          # e.g. "resume-parser"
+    aws_profile: str | None = None          # e.g. "resume-analyzer-bedrock"
     aws_access_key_id: str | None = None    # optional — use profile instead
     aws_secret_access_key: str | None = None
     aws_endpoint_url: str | None = None     # LocalStack only
@@ -20,19 +20,17 @@ class Settings(BaseSettings):
     s3_presigned_url_expiry: int = 300
 
     # Bedrock
-    bedrock_model_id: str = "anthropic.claude-sonnet-4-6"
+    # Converse needs the inference profile ID, not the bare model ID
+    bedrock_model_id: str = "us.anthropic.claude-sonnet-4-6"
     bedrock_region: str = "us-east-1"
+    bedrock_max_tokens: int = 2000
+    bedrock_temperature: float = 0.1
+    bedrock_read_timeout: int = 60          # seconds; keep at or below the CloudFront origin timeout (60)
+    bedrock_max_attempts: int = 3           # botocore retry attempts
+    bedrock_use_tool: bool = True           # forced tool use; False = prompt-and-parse only
 
     # DynamoDB
     dynamodb_table: str = "resume-analyzer-results"
-
-    # Anthropic API (fallback when Bedrock not available)
-    anthropic_api_key: str = ""
-    anthropic_model_id: str = "claude-sonnet-4-6"
-
-    # Hugging Face
-    hf_api_token: str = ""
-    hf_model_id: str = "Qwen/Qwen2.5-7B-Instruct"
 
     @property
     def is_local(self) -> bool:

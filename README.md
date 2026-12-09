@@ -24,7 +24,7 @@ CloudFront (HTTPS)
                       Textract — extract text (OCR)
                            │
                            ▼
-                      Anthropic Claude AI — score + suggestions
+                      AWS Bedrock (Claude, Converse API) — score + suggestions
                            │
                            ▼
                       DynamoDB — save result
@@ -38,7 +38,7 @@ CloudFront (HTTPS)
 |---|---|
 | Frontend | React 18 + TypeScript + Vite + TailwindCSS |
 | Backend | FastAPI (Python 3.12) |
-| AI | Anthropic Claude (claude-sonnet-4-6) |
+| AI | AWS Bedrock Converse — Claude Sonnet 4.6 (`us.anthropic.claude-sonnet-4-6` inference profile) |
 | OCR | AWS Textract |
 | Storage | Amazon S3 + DynamoDB |
 | Hosting | ECS Fargate + ALB + CloudFront |
@@ -56,7 +56,7 @@ CloudFront (HTTPS)
 | Amazon S3 | Resume PDF storage + React static hosting |
 | Amazon DynamoDB | Analysis results and history |
 | AWS Textract | Extract text from resume PDFs |
-| AWS SSM Parameter Store | Secure API key storage |
+| Amazon Bedrock | Claude Sonnet 4.6 analysis through the Converse API |
 | Amazon ECR | Docker image registry |
 | Amazon VPC + NAT Gateway | Private network with internet access |
 | AWS CDK (Python) | Infrastructure as Code |

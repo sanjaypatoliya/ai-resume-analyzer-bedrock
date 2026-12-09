@@ -18,11 +18,10 @@ CloudFront Distribution
                                    │
                               AWS Textract — extract text (OCR)
                                    │
-                              Anthropic Claude AI — score + suggestions
-                              (via NAT Gateway → api.anthropic.com)
+                              AWS Bedrock (Converse API) — score + suggestions
+                              (via NAT Gateway → bedrock-runtime)
                                    │
                               DynamoDB — save analysis result
-                              SSM Parameter Store — Anthropic API key
 ```
 
 ---
@@ -50,9 +49,10 @@ CloudFront Distribution
 - VPC with 2 AZs and 1 NAT Gateway
 - ECS Fargate service (256 CPU, 512MB memory)
 - Application Load Balancer (public)
-- Task IAM role with least-privilege permissions (S3, DynamoDB, Textract, Bedrock, SSM)
-- Anthropic API key injected from SSM Parameter Store
-- ALB idle timeout: 120s (for Claude AI response time)
+- Task IAM role with least-privilege permissions (S3, DynamoDB, Textract, Bedrock)
+- Bedrock access limited to the `us.anthropic.claude-sonnet-4-6` inference profile and the Sonnet 4.6 foundation model in `us-east-1`, `us-east-2` and `us-west-2` (the regions the profile routes to)
+- `BEDROCK_MODEL_ID` and `BEDROCK_REGION` set as plain environment variables. No API key or SSM secret is used
+- ALB idle timeout: 120s (for Bedrock response time)
 - Docker image built for `linux/amd64` (works on Apple Silicon Macs)
 
 ### FrontendStack
@@ -70,15 +70,16 @@ CloudFront Distribution
 ```
 infrastructure/
 ├── app.py                    # CDK entry point — wires all stacks
-├── cdk.json                  # CDK config (profile: resume-parser)
+├── cdk.json                  # CDK config (profile: resume-analyzer-bedrock)
 ├── requirements.txt          # CDK Python dependencies
 ├── stacks/
 │   ├── storage_stack.py      # S3 bucket
 │   ├── database_stack.py     # DynamoDB table
 │   ├── backend_stack.py      # ECS Fargate + ALB + VPC
 │   └── frontend_stack.py     # CloudFront + S3 static site
-├── iam-deploy-policy-1.json  # IAM policy for CDK deploy user (part 1)
-└── iam-deploy-policy-2.json  # IAM policy for CDK deploy user (part 2)
+├── resume-analyzer-bedrock-1.json  # IAM policy for the deploy user (part 1)
+├── resume-analyzer-bedrock-2.json  # IAM policy for the deploy user (part 2)
+└── resume-analyzer-bedrock-3.json  # IAM policy for the deploy user (Bedrock)
 ```
 
 ---
@@ -97,26 +98,18 @@ pip install -r infrastructure/requirements.txt
 ### 1 — Configure AWS CLI profile
 
 ```bash
-aws configure --profile resume-parser
+aws configure --profile resume-analyzer-bedrock
 ```
 
-### 2 — Store Anthropic API key in SSM
+### 2 — Enable Bedrock model access
 
-```bash
-aws ssm put-parameter \
-  --name "/resume-parser/dev/anthropic-api-key" \
-  --value "sk-ant-your-key-here" \
-  --type SecureString \
-  --profile resume-parser
-```
-
-> Important: do not add a trailing newline to the key value.
+In the Bedrock console (region `us-east-1`), make sure Anthropic Claude Sonnet 4.6 is available to the account. Without it, the first call fails with `AccessDeniedException`. No API key or SSM parameter is needed.
 
 ### 3 — Bootstrap CDK (first time only)
 
 ```bash
 cd infrastructure
-cdk bootstrap --profile resume-parser
+cdk bootstrap --profile resume-analyzer-bedrock
 ```
 
 ---
@@ -134,7 +127,15 @@ cd frontend && npm run build
 cd infrastructure && cdk deploy --all
 ```
 
-CDK reads `profile: resume-parser` from `cdk.json` automatically.
+CDK reads `profile: resume-analyzer-bedrock` from `cdk.json` automatically.
+
+**Environment name.** Stack and resource names include the env name (`-c env=...`, default `dev`). This repo deploys with `-c env=bedrock` so its names do not clash with the original app's `dev` stacks:
+```bash
+cd infrastructure && cdk deploy --all -c env=bedrock
+```
+`make deploy` and `make destroy` pass no `-c env`, so they target the `dev` names. Use `cdk` directly for the `bedrock` env.
+
+With a non-`dev` env, the uploads bucket and the DynamoDB table are retained on destroy. Delete them by hand before redeploying (`resume-parser-bedrock-<account>` and `resume-analyzer-results-bedrock`).
 
 ---
 
@@ -151,11 +152,12 @@ cdk destroy --all
 
 ## IAM Deploy Permissions
 
-The `resume-parser` IAM user needs the policies in:
-- `iam-deploy-policy-1.json` — ECS, EC2, ELB, IAM, CloudFront, CloudWatch
-- `iam-deploy-policy-2.json` — S3, DynamoDB, SSM, ECR, Lambda, CloudFormation
+The `resume-analyzer-bedrock` IAM user needs the policies in:
+- `resume-analyzer-bedrock-1.json` — S3, Textract, DynamoDB, CloudFormation, ECR, SSM, STS (assume the `cdk-*` roles)
+- `resume-analyzer-bedrock-2.json` — ECS, EC2, ELB, IAM, CloudFront, CloudWatch Logs
+- `resume-analyzer-bedrock-3.json` — Bedrock: invoke on the inference profile and its routed models, plus read-only inspect actions
 
-Attach both policies to the deploy IAM user in AWS Console → IAM → Users → Add permissions → Create inline policy.
+Create each file as a managed policy (AWS Console → IAM → Policies → Create policy → JSON; a managed policy is limited to 6,144 characters, which is why the permissions are split) and attach all three to the user (IAM → Users → Add permissions → Attach policies directly).
 
 
 ## Author

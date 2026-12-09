@@ -1,6 +1,6 @@
 # Backend — FastAPI
 
-Python 3.12 REST API using FastAPI. Orchestrates the full resume analysis pipeline: S3 upload → Textract OCR → Claude AI analysis → DynamoDB storage.
+Python 3.12 REST API using FastAPI. Orchestrates the full resume analysis pipeline: S3 upload → Textract OCR → Bedrock Converse (Claude) analysis → DynamoDB storage.
 
 ---
 
@@ -80,7 +80,7 @@ backend/
 │   └── services/
 │       ├── s3_service.py        # Presigned URLs, PDF storage
 │       ├── textract_service.py  # PDF text extraction
-│       ├── bedrock_service.py   # Claude AI analysis
+│       ├── bedrock_service.py   # Bedrock Converse (Claude) analysis
 │       ├── dynamodb_service.py  # Results storage
 │       └── analysis_service.py  # Orchestrates full pipeline
 ├── tests/
@@ -139,9 +139,26 @@ uvicorn app.main:app --reload --port 8000
 | `AWS_SECRET_ACCESS_KEY` | AWS secret key | One of these |
 | `S3_BUCKET` | S3 bucket name | Yes |
 | `S3_PRESIGNED_URL_EXPIRY` | Presigned URL TTL in seconds | No (default: 300) |
-| `ANTHROPIC_API_KEY` | Anthropic API key | Yes |
-| `ANTHROPIC_MODEL_ID` | Claude model ID | No (default: claude-sonnet-4-6) |
+| `BEDROCK_MODEL_ID` | Bedrock inference profile ID (the bare model ID does not work with Converse) | No (default: us.anthropic.claude-sonnet-4-6) |
+| `BEDROCK_REGION` | Region for the Bedrock client | No (default: us-east-1) |
+| `BEDROCK_MAX_TOKENS` | Max output tokens | No (default: 2000) |
+| `BEDROCK_TEMPERATURE` | Sampling temperature | No (default: 0.1) |
+| `BEDROCK_READ_TIMEOUT` | Read timeout in seconds | No (default: 60) |
+| `BEDROCK_MAX_ATTEMPTS` | botocore retry attempts | No (default: 3) |
+| `BEDROCK_USE_TOOL` | Force structured output with Converse tool use (`false` = prompt-and-parse only) | No (default: true) |
 | `DYNAMODB_TABLE` | DynamoDB table name | No (default: resume-analyzer-results) |
+
+No API key is needed for the model. Bedrock uses the same AWS credentials as S3 and Textract, and the profile or role needs `bedrock:InvokeModel` on the inference profile and its underlying models.
+
+### Error responses from `POST /api/v1/analyze`
+
+| Status | When |
+|---|---|
+| 404 | The PDF is not in S3 |
+| 422 | Invalid request, text extraction failed, or the model answer was invalid after one retry |
+| 503 | Bedrock is throttling (with a `Retry-After` header) or unreachable |
+| 504 | Bedrock timed out |
+| 500 | Any other Bedrock failure, such as access denied. The detail is always a generic message |
 
 ---
 

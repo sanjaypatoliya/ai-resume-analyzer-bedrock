@@ -4,12 +4,17 @@ from aws_cdk import (
     aws_ecs as ecs,
     aws_ecs_patterns as ecs_patterns,
     aws_iam as iam,
-    aws_ssm as ssm,
     aws_s3 as s3,
     aws_dynamodb as dynamodb,
     aws_ecr_assets as ecr_assets,
 )
 from constructs import Construct
+
+# Claude Sonnet 4.6 through the US cross-region inference profile. The regions are the ones the
+# profile routes to; re-check with bedrock get_inference_profile if Bedrock starts denying calls.
+BEDROCK_PROFILE_ID = "us.anthropic.claude-sonnet-4-6"
+BEDROCK_FOUNDATION_MODEL = "anthropic.claude-sonnet-4-6"
+BEDROCK_ROUTED_REGIONS = ["us-east-1", "us-east-2", "us-west-2"]
 
 
 class BackendStack(cdk.Stack):
@@ -56,29 +61,19 @@ class BackendStack(cdk.Stack):
             )
         )
 
-        # Bedrock permissions
+        # Bedrock permissions: Converse needs InvokeModel on the inference profile and on the
+        # foundation model in every region the profile routes to (checked with get_inference_profile).
         task_role.add_to_policy(
             iam.PolicyStatement(
                 actions=["bedrock:InvokeModel"],
-                resources=["*"],
-            )
-        )
-
-        # SSM read permissions for secrets
-        task_role.add_to_policy(
-            iam.PolicyStatement(
-                actions=["ssm:GetParameter", "ssm:GetParameters"],
                 resources=[
-                    f"arn:aws:ssm:{self.region}:{self.account}:parameter/resume-parser/{env_name}/*"
+                    f"arn:aws:bedrock:{self.region}:{self.account}:inference-profile/{BEDROCK_PROFILE_ID}",
+                    *[
+                        f"arn:aws:bedrock:{region}::foundation-model/{BEDROCK_FOUNDATION_MODEL}"
+                        for region in BEDROCK_ROUTED_REGIONS
+                    ],
                 ],
             )
-        )
-
-        # Read Anthropic API key from SSM (must be created manually before deploy)
-        anthropic_key = ssm.StringParameter.from_secure_string_parameter_attributes(
-            self,
-            "AnthropicApiKey",
-            parameter_name=f"/resume-parser/{env_name}/anthropic-api-key",
         )
 
         # Fargate service with ALB
@@ -102,10 +97,8 @@ class BackendStack(cdk.Stack):
                     "S3_BUCKET": bucket.bucket_name,
                     "S3_PRESIGNED_URL_EXPIRY": "300",
                     "DYNAMODB_TABLE": table.table_name,
-                    "ANTHROPIC_MODEL_ID": "claude-sonnet-4-6",
-                },
-                secrets={
-                    "ANTHROPIC_API_KEY": ecs.Secret.from_ssm_parameter(anthropic_key),
+                    "BEDROCK_MODEL_ID": BEDROCK_PROFILE_ID,
+                    "BEDROCK_REGION": "us-east-1",
                 },
             ),
             public_load_balancer=True,

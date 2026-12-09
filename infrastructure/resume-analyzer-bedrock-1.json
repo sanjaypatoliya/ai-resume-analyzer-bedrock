@@ -42,17 +42,6 @@
             "Resource": "*"
         },
         {
-            "Sid": "BedrockAccess",
-            "Effect": "Allow",
-            "Action": [
-                "bedrock:InvokeModel",
-                "bedrock:InvokeModelWithResponseStream",
-                "bedrock:ListFoundationModels",
-                "bedrock:GetFoundationModel"
-            ],
-            "Resource": "*"
-        },
-        {
             "Sid": "DynamoDBAccess",
             "Effect": "Allow",
             "Action": [
