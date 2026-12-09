@@ -32,14 +32,6 @@ class Settings(BaseSettings):
     # DynamoDB
     dynamodb_table: str = "resume-analyzer-results"
 
-    # Anthropic API (fallback when Bedrock not available)
-    anthropic_api_key: str = ""
-    anthropic_model_id: str = "claude-sonnet-4-6"
-
-    # Hugging Face
-    hf_api_token: str = ""
-    hf_model_id: str = "Qwen/Qwen2.5-7B-Instruct"
-
     @property
     def is_local(self) -> bool:
         return self.aws_endpoint_url is not None
