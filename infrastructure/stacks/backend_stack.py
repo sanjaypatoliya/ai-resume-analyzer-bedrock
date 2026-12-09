@@ -10,6 +10,12 @@ from aws_cdk import (
 )
 from constructs import Construct
 
+# Claude Sonnet 4.6 through the US cross-region inference profile. The regions are the ones the
+# profile routes to; re-check with bedrock get_inference_profile if Bedrock starts denying calls.
+BEDROCK_PROFILE_ID = "us.anthropic.claude-sonnet-4-6"
+BEDROCK_FOUNDATION_MODEL = "anthropic.claude-sonnet-4-6"
+BEDROCK_ROUTED_REGIONS = ["us-east-1", "us-east-2", "us-west-2"]
+
 
 class BackendStack(cdk.Stack):
     def __init__(
@@ -55,11 +61,18 @@ class BackendStack(cdk.Stack):
             )
         )
 
-        # Bedrock permissions
+        # Bedrock permissions: Converse needs InvokeModel on the inference profile and on the
+        # foundation model in every region the profile routes to (checked with get_inference_profile).
         task_role.add_to_policy(
             iam.PolicyStatement(
                 actions=["bedrock:InvokeModel"],
-                resources=["*"],
+                resources=[
+                    f"arn:aws:bedrock:{self.region}:{self.account}:inference-profile/{BEDROCK_PROFILE_ID}",
+                    *[
+                        f"arn:aws:bedrock:{region}::foundation-model/{BEDROCK_FOUNDATION_MODEL}"
+                        for region in BEDROCK_ROUTED_REGIONS
+                    ],
+                ],
             )
         )
 
@@ -84,7 +97,7 @@ class BackendStack(cdk.Stack):
                     "S3_BUCKET": bucket.bucket_name,
                     "S3_PRESIGNED_URL_EXPIRY": "300",
                     "DYNAMODB_TABLE": table.table_name,
-                    "BEDROCK_MODEL_ID": "us.anthropic.claude-sonnet-4-6",
+                    "BEDROCK_MODEL_ID": BEDROCK_PROFILE_ID,
                     "BEDROCK_REGION": "us-east-1",
                 },
             ),
