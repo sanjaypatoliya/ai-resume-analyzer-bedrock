@@ -4,7 +4,6 @@ from aws_cdk import (
     aws_ecs as ecs,
     aws_ecs_patterns as ecs_patterns,
     aws_iam as iam,
-    aws_ssm as ssm,
     aws_s3 as s3,
     aws_dynamodb as dynamodb,
     aws_ecr_assets as ecr_assets,
@@ -64,23 +63,6 @@ class BackendStack(cdk.Stack):
             )
         )
 
-        # SSM read permissions for secrets
-        task_role.add_to_policy(
-            iam.PolicyStatement(
-                actions=["ssm:GetParameter", "ssm:GetParameters"],
-                resources=[
-                    f"arn:aws:ssm:{self.region}:{self.account}:parameter/resume-parser/{env_name}/*"
-                ],
-            )
-        )
-
-        # Read Anthropic API key from SSM (must be created manually before deploy)
-        anthropic_key = ssm.StringParameter.from_secure_string_parameter_attributes(
-            self,
-            "AnthropicApiKey",
-            parameter_name=f"/resume-parser/{env_name}/anthropic-api-key",
-        )
-
         # Fargate service with ALB
         fargate_service = ecs_patterns.ApplicationLoadBalancedFargateService(
             self,
@@ -102,10 +84,8 @@ class BackendStack(cdk.Stack):
                     "S3_BUCKET": bucket.bucket_name,
                     "S3_PRESIGNED_URL_EXPIRY": "300",
                     "DYNAMODB_TABLE": table.table_name,
-                    "ANTHROPIC_MODEL_ID": "claude-sonnet-4-6",
-                },
-                secrets={
-                    "ANTHROPIC_API_KEY": ecs.Secret.from_ssm_parameter(anthropic_key),
+                    "BEDROCK_MODEL_ID": "us.anthropic.claude-sonnet-4-6",
+                    "BEDROCK_REGION": "us-east-1",
                 },
             ),
             public_load_balancer=True,
