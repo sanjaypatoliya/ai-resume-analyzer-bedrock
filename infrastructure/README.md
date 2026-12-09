@@ -88,8 +88,16 @@ infrastructure/
 
 ```bash
 npm install -g aws-cdk
-pip install -r infrastructure/requirements.txt
+
+# CDK Python dependencies, in a virtual environment (make deploy expects infrastructure/.venv)
+cd infrastructure
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+cd ..
 ```
+
+Docker must be running when you deploy, because CDK builds the backend image.
 
 ---
 
@@ -124,16 +132,15 @@ make deploy
 **Manually:**
 ```bash
 cd frontend && npm run build
-cd infrastructure && cdk deploy --all
+cd infrastructure && cdk deploy --all -c env=bedrock
 ```
 
 CDK reads `profile: resume-analyzer-bedrock` from `cdk.json` automatically.
 
-**Environment name.** Stack and resource names include the env name (`-c env=...`, default `dev`). This repo deploys with `-c env=bedrock` so its names do not clash with the original app's `dev` stacks:
+**Environment name.** Stack and resource names include the env name (`-c env=...`, default `dev`). This repo deploys with `-c env=bedrock` so its names do not clash with the original app's `dev` stacks. `make deploy` and `make destroy` pass `-c env=$(DEPLOY_ENV)`, and `DEPLOY_ENV` defaults to `bedrock` in the Makefile. To use another env, run for example `make deploy DEPLOY_ENV=dev`. Without `make`:
 ```bash
 cd infrastructure && cdk deploy --all -c env=bedrock
 ```
-`make deploy` and `make destroy` pass no `-c env`, so they target the `dev` names. Use `cdk` directly for the `bedrock` env.
 
 With a non-`dev` env, the uploads bucket and the DynamoDB table are retained on destroy. Delete them by hand before redeploying (`resume-parser-bedrock-<account>` and `resume-analyzer-results-bedrock`).
 
