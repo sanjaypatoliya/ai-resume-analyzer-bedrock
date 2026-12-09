@@ -123,6 +123,18 @@ App runs at **http://localhost:5173**
 
 ### Deploy to AWS
 
+One-time setup, from the repo root (`make deploy` uses `infrastructure/.venv`):
+
+```bash
+cd infrastructure
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+cd ..
+```
+
+Then start Docker (CDK builds the backend image) and run:
+
 ```bash
 make deploy
 ```
@@ -139,8 +151,8 @@ This runs all tests first — deployment stops if any test fails.
 | `make test-backend` | Run backend tests only |
 | `make test-frontend` | Run frontend tests only |
 | `make build` | Build frontend for production |
-| `make deploy` | Test → Build → Deploy to AWS |
-| `make destroy` | Destroy all AWS stacks |
+| `make deploy` | Test → Build → Deploy to AWS (env `bedrock`; override with `DEPLOY_ENV=dev`) |
+| `make destroy` | Destroy all AWS stacks for the same env |
 
 ---
 
