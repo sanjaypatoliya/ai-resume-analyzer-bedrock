@@ -1,6 +1,6 @@
 {
   "app": "python3 app.py",
-  "profile": "resume-parser",
+  "profile": "resume-analyzer-bedrock",
   "context": {
     "region": "us-east-1",
     "@aws-cdk/aws-lambda:recognizeLayerVersion": true,
