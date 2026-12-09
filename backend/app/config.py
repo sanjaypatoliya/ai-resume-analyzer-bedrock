@@ -25,7 +25,7 @@ class Settings(BaseSettings):
     bedrock_region: str = "us-east-1"
     bedrock_max_tokens: int = 2000
     bedrock_temperature: float = 0.1
-    bedrock_read_timeout: int = 120         # seconds; botocore default (60) is too short
+    bedrock_read_timeout: int = 60          # seconds; keep at or below the CloudFront origin timeout (60)
     bedrock_max_attempts: int = 3           # botocore retry attempts
     bedrock_use_tool: bool = True           # forced tool use; False = prompt-and-parse only
 

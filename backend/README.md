@@ -143,7 +143,7 @@ uvicorn app.main:app --reload --port 8000
 | `BEDROCK_REGION` | Region for the Bedrock client | No (default: us-east-1) |
 | `BEDROCK_MAX_TOKENS` | Max output tokens | No (default: 2000) |
 | `BEDROCK_TEMPERATURE` | Sampling temperature | No (default: 0.1) |
-| `BEDROCK_READ_TIMEOUT` | Read timeout in seconds | No (default: 120) |
+| `BEDROCK_READ_TIMEOUT` | Read timeout in seconds | No (default: 60) |
 | `BEDROCK_MAX_ATTEMPTS` | botocore retry attempts | No (default: 3) |
 | `BEDROCK_USE_TOOL` | Force structured output with Converse tool use (`false` = prompt-and-parse only) | No (default: true) |
 | `DYNAMODB_TABLE` | DynamoDB table name | No (default: resume-analyzer-results) |

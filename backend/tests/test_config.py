@@ -27,7 +27,7 @@ class TestBedrockSettings:
         assert settings.bedrock_region == "us-east-1"
         assert settings.bedrock_max_tokens == 2000
         assert settings.bedrock_temperature == 0.1
-        assert settings.bedrock_read_timeout == 120
+        assert settings.bedrock_read_timeout == 60
         assert settings.bedrock_max_attempts == 3
         assert settings.bedrock_use_tool is True
 
