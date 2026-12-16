@@ -2,6 +2,14 @@
 
 All AWS infrastructure defined as code using AWS CDK (Python).
 
+<a href="https://www.credly.com/badges/0033135c-d9c8-4e74-9166-fb279d5b8459"><img src="../assets/aws-certified-devops-engineer-professional.png" alt="AWS Certified DevOps Engineer – Professional" width="100" align="left"></a>
+
+**Built by Sanjay Patoliya**<br>
+AWS Certified DevOps Engineer – Professional<br>
+[View credential](https://www.credly.com/badges/0033135c-d9c8-4e74-9166-fb279d5b8459)
+
+<br clear="left">
+
 ---
 
 ## Architecture
@@ -170,6 +178,8 @@ Create each file as a managed policy (AWS Console → IAM → Policies → Creat
 ## Author
 
 **Sanjay Patoliya**
+
+AWS Certified DevOps Engineer – Professional · [View credential](https://www.credly.com/badges/0033135c-d9c8-4e74-9166-fb279d5b8459)
 
 - Email: hello@sanjaypatoliya.com
 - LinkedIn: https://linkedin.com/in/sanjaykumar-patoliya-b234a287/
