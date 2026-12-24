@@ -119,7 +119,7 @@ ai-resume-analyzer-bedrock/
 | Tool | Version |
 |---|---|
 | Python | 3.12+ |
-| Node.js | 18+ |
+| Node.js | 20+ |
 | AWS CLI | v2 |
 | AWS CDK CLI | latest (`npm install -g aws-cdk`) |
 
