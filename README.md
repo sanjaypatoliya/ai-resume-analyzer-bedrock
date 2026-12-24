@@ -95,7 +95,9 @@ CloudFront (HTTPS)
 ## Project Structure
 
 ```
-resume-parser/
+ai-resume-analyzer-bedrock/
+├── .github/          # GitHub Actions (weekly traffic snapshot)
+├── assets/           # Images used in this README
 ├── backend/          # FastAPI Python backend
 ├── frontend/         # React TypeScript frontend
 ├── infrastructure/   # AWS CDK Python stacks
