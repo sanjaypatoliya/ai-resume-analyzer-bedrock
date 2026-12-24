@@ -95,7 +95,9 @@ CloudFront (HTTPS)
 ## Project Structure
 
 ```
-resume-parser/
+ai-resume-analyzer-bedrock/
+├── .github/          # GitHub Actions (weekly traffic snapshot)
+├── assets/           # Images used in this README
 ├── backend/          # FastAPI Python backend
 ├── frontend/         # React TypeScript frontend
 ├── infrastructure/   # AWS CDK Python stacks
@@ -117,7 +119,7 @@ resume-parser/
 | Tool | Version |
 |---|---|
 | Python | 3.12+ |
-| Node.js | 18+ |
+| Node.js | 20+ |
 | AWS CLI | v2 |
 | AWS CDK CLI | latest (`npm install -g aws-cdk`) |
 
