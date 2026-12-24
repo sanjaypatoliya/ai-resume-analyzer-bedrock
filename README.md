@@ -12,6 +12,16 @@ AWS Certified Generative AI Developer – Professional<br>
 
 ---
 
+> [!WARNING]
+> **Read this before you deploy.** This is a demo, not a finished product.
+>
+> - **No login.** Anyone who can reach the app can upload resumes and run analyses. The API endpoints are open.
+> - **It costs money.** Each analysis calls Textract and Bedrock, and the stack has fixed monthly costs (NAT gateway, load balancer, Fargate) even when nobody uses it. Run `make destroy` when you are done.
+> - **Resumes are personal data.** Uploaded files and results are stored in S3 and DynamoDB. Do not use real resumes you are not allowed to process, and do not share the deployed URL.
+> - **The score is decision support only.** It is not a hiring decision.
+
+---
+
 ## Architecture
 
 ```
