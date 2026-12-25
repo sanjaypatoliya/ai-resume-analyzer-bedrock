@@ -7,7 +7,7 @@ from app.services.s3_service import _get_client
 logger = structlog.get_logger(__name__)
 
 
-def _get_table():
+def _get_table(table_name: str | None = None):
     settings = get_settings()
     dynamodb = _get_client("dynamodb")
     # Use resource API for cleaner item operations
@@ -17,7 +17,7 @@ def _get_table():
         resource = session.resource("dynamodb")
     else:
         resource = boto3.resource("dynamodb", region_name=settings.aws_region)
-    return resource.Table(settings.dynamodb_table)
+    return resource.Table(table_name or settings.dynamodb_table)
 
 
 def save_result(result_id: str, data: dict) -> None:
