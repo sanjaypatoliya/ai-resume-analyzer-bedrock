@@ -68,6 +68,73 @@ def delete_job_contents(job: dict) -> dict[str, int]:
     return {"files": files, "candidates": candidates}
 
 
+def _user_jobs(user_id: str) -> list[dict]:
+    if not user_id or "/" in user_id:
+        raise ValueError("Not a valid user id")
+    jobs_table = _get_table(get_settings().dynamodb_jobs_table)
+    return _query_all(
+        jobs_table, IndexName=OWNER_INDEX, KeyConditionExpression=Key("owner_id").eq(user_id)
+    )
+
+
+def count_jobs(user_id: str) -> int:
+    return len(_user_jobs(user_id))
+
+
+def count_user_data(user_id: str) -> dict[str, int]:
+    """What `delete_user_data` would remove, without removing it."""
+    jobs = _user_jobs(user_id)
+    settings = get_settings()
+    s3 = _get_client("s3")
+    files = 0
+    for job in jobs:
+        paginator = s3.get_paginator("list_objects_v2")
+        for page in paginator.paginate(Bucket=settings.s3_bucket, Prefix=f"uploads/{job['job_id']}/"):
+            files += len(page.get("Contents", []))
+    candidates_table = _get_table(settings.dynamodb_candidates_table)
+    candidates = sum(_count_candidates(candidates_table, job["job_id"]) for job in jobs)
+    return {"files": files, "candidates": candidates, "jobs": len(jobs)}
+
+
+def _count_candidates(table, job_id: str) -> int:  # type: ignore[no-untyped-def]
+    total = 0
+    kwargs = {"KeyConditionExpression": Key("job_id").eq(job_id), "Select": "COUNT"}
+    while True:
+        response = table.query(**kwargs)
+        total += response["Count"]
+        last = response.get("LastEvaluatedKey")
+        if not last:
+            return total
+        kwargs["ExclusiveStartKey"] = last
+
+
+def reassign_jobs(from_id: str, to_id: str) -> int:
+    """Give every job of one user to another. Files and candidates stay where they are, because
+    S3 keys do not hold the owner. Candidate rows carry a copy of the owner, so it is updated too.
+    Returns how many jobs moved. Safe to run again: jobs already moved are not found under `from_id`."""
+    if not to_id or "/" in to_id or to_id == from_id:
+        raise ValueError("Not a valid new owner")
+    settings = get_settings()
+    jobs_table = _get_table(settings.dynamodb_jobs_table)
+    candidates_table = _get_table(settings.dynamodb_candidates_table)
+    jobs = _user_jobs(from_id)
+    for job in jobs:
+        for row in _query_all(candidates_table, KeyConditionExpression=Key("job_id").eq(job["job_id"])):
+            candidates_table.update_item(
+                Key={"job_id": row["job_id"], "candidate_id": row["candidate_id"]},
+                UpdateExpression="SET owner_id = :o",
+                ExpressionAttributeValues={":o": to_id},
+            )
+        jobs_table.update_item(
+            Key={"job_id": job["job_id"]},
+            UpdateExpression="SET owner_id = :o",
+            ConditionExpression="attribute_exists(job_id)",
+            ExpressionAttributeValues={":o": to_id},
+        )
+    logger.info("jobs_reassigned", from_id=from_id, to_id=to_id, jobs=len(jobs))
+    return len(jobs)
+
+
 def delete_user_data(user_id: str) -> dict[str, int]:
     """Delete everything a user owns: uploaded files and candidates of their jobs, then the jobs.
 

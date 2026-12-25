@@ -161,3 +161,36 @@ def test_delete_job_contents_removes_only_that_jobs_files_and_candidates(aws):
 def test_delete_job_contents_refuses_odd_ids(aws, job):
     with pytest.raises(ValueError):
         user_data_service.delete_job_contents(job)
+
+
+def test_reassign_updates_jobs_and_candidate_rows(aws):
+    _job(aws, "alice", "j1", candidates=2)
+    _job(aws, "bob", "j2")
+
+    assert user_data_service.reassign_jobs("alice", "carol") == 1
+
+    assert aws["jobs"].get_item(Key={"job_id": "j1"})["Item"]["owner_id"] == "carol"
+    assert aws["jobs"].get_item(Key={"job_id": "j2"})["Item"]["owner_id"] == "bob"
+    rows = [c for c in aws["candidates"].scan()["Items"] if c["job_id"] == "j1"]
+    assert len(rows) == 2 and all(r["owner_id"] == "carol" for r in rows)
+    assert len(_keys()) == 4  # files stay
+
+
+@pytest.mark.parametrize("to", ["", "a/b", "alice"])
+def test_reassign_refuses_odd_targets(aws, to):
+    _job(aws, "alice", "j1")
+    with pytest.raises(ValueError):
+        user_data_service.reassign_jobs("alice", to)
+    assert aws["jobs"].get_item(Key={"job_id": "j1"})["Item"]["owner_id"] == "alice"
+
+
+def test_count_user_data_matches_delete_and_removes_nothing(aws):
+    _job(aws, "alice", "j1", candidates=2, files=3)
+    _job(aws, "alice", "j2", candidates=1, files=1)
+    _job(aws, "bob", "j3")
+
+    counted = user_data_service.count_user_data("alice")
+
+    assert counted == {"files": 4, "candidates": 3, "jobs": 2}
+    assert len(_keys()) == 6 and _count(aws["jobs"]) == 3
+    assert user_data_service.delete_user_data("alice") == counted
