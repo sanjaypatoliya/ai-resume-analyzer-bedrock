@@ -67,3 +67,8 @@ class TestPresignedUploadKey:
         assert result["s3_key"].startswith("uploads/o/j/")
         assert result["s3_key"].endswith("/cv.pdf")
         assert result["upload_fields"]["key"] == result["s3_key"]
+
+
+def test_log_key_drops_the_file_name():
+    assert s3_service.log_key("uploads/job/uuid/Jane_Smith.pdf") == "uploads/job/uuid"
+    assert s3_service.log_key("cv.pdf") == ""

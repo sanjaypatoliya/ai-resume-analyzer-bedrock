@@ -4,7 +4,7 @@ import time
 import structlog
 
 from app.config import get_settings
-from app.services.s3_service import _get_client
+from app.services.s3_service import _get_client, log_key
 
 logger = structlog.get_logger(__name__)
 
@@ -23,7 +23,7 @@ def extract_text(s3_key: str) -> str:
         return _extract_via_textract(s3_key)
     except RuntimeError as e:
         if "timed out" in str(e):
-            logger.warning("textract_timeout_fallback", s3_key=s3_key)
+            logger.warning("textract_timeout_fallback", s3_key=log_key(s3_key))
             return _extract_via_pypdf(s3_key)
         raise
 
@@ -33,7 +33,7 @@ def _extract_via_textract(s3_key: str) -> str:
     settings = get_settings()
     textract = _get_client("textract")
 
-    logger.info("textract_start", s3_key=s3_key)
+    logger.info("textract_start", s3_key=log_key(s3_key))
 
     try:
         response = textract.start_document_text_detection(
@@ -45,8 +45,8 @@ def _extract_via_textract(s3_key: str) -> str:
             }
         )
     except Exception as e:
-        logger.error("textract_start_failed", s3_key=s3_key, error=str(e))
-        raise RuntimeError(f"Text extraction failed: {e}") from e
+        logger.error("textract_start_failed", s3_key=log_key(s3_key), error=type(e).__name__)
+        raise RuntimeError("Text extraction failed") from e
 
     job_id = response["JobId"]
     logger.info("textract_job_started", job_id=job_id)
@@ -90,13 +90,14 @@ def _extract_via_pypdf(s3_key: str) -> str:
     settings = get_settings()
     s3 = _get_client("s3")
 
-    logger.info("pypdf_fallback_start", s3_key=s3_key)
+    logger.info("pypdf_fallback_start", s3_key=log_key(s3_key))
 
     try:
         response = s3.get_object(Bucket=settings.s3_bucket, Key=s3_key)
         pdf_bytes = response["Body"].read()
     except Exception as e:
-        raise RuntimeError(f"Failed to download PDF from S3: {e}") from e
+        logger.error("pypdf_download_failed", s3_key=log_key(s3_key), error=type(e).__name__)
+        raise RuntimeError("Failed to download PDF from S3") from e
 
     reader = PdfReader(io.BytesIO(pdf_bytes))
     lines = []

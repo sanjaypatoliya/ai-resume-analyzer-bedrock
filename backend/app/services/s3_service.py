@@ -45,6 +45,11 @@ def _get_client(  # type: ignore[no-untyped-def]
     return boto3.client(service, **kwargs)
 
 
+def log_key(key: str) -> str:
+    """An S3 key for log lines: everything but the file name, which can hold a person's name."""
+    return key.rsplit("/", 1)[0] if "/" in key else ""
+
+
 def generate_presigned_upload_url(file_name: str, prefix: str = "uploads") -> dict[str, str]:
     """Generate a presigned POST URL for direct browser-to-S3 upload.
 
@@ -66,7 +71,7 @@ def generate_presigned_upload_url(file_name: str, prefix: str = "uploads") -> di
         ExpiresIn=settings.s3_presigned_url_expiry,
     )
 
-    logger.info("presigned_url_generated", key=key)
+    logger.info("presigned_url_generated", key=log_key(key))
     return {
         "upload_url": presigned["url"],
         "upload_fields": presigned["fields"],
