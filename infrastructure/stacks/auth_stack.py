@@ -56,3 +56,17 @@ class AuthStack(cdk.Stack):
         cfn_client.add_property_deletion_override("AllowedOAuthScopes")  # type: ignore[union-attr]
         cfn_client.add_property_deletion_override("SupportedIdentityProviders")  # type: ignore[union-attr]
         cfn_client.add_property_deletion_override("CallbackURLs")  # type: ignore[union-attr]
+
+        # Roles. The group names show up in the token as "cognito:groups".
+        # A user in no group gets no access.
+        for group_name, description in (
+            ("admin", "Can manage jobs and see every candidate"),
+            ("recruiter", "Can manage their own jobs and candidates"),
+        ):
+            cognito.CfnUserPoolGroup(
+                self,
+                f"{group_name.capitalize()}Group",
+                user_pool_id=self.user_pool.user_pool_id,
+                group_name=group_name,
+                description=description,
+            )
