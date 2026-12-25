@@ -1,7 +1,5 @@
-import boto3
 import pytest
 from fastapi.testclient import TestClient
-from moto import mock_aws
 
 from app.main import app
 
@@ -10,32 +8,7 @@ URL = "/api/v1/jobs"
 BODY = {"title": "Python developer", "description": "Build APIs"}
 
 
-@pytest.fixture(autouse=True)
-def jobs_table(monkeypatch):
-    monkeypatch.setenv("DYNAMODB_JOBS_TABLE", "test-jobs")
-    with mock_aws():
-        table = boto3.resource("dynamodb", region_name="us-east-1").create_table(
-            TableName="test-jobs",
-            KeySchema=[{"AttributeName": "job_id", "KeyType": "HASH"}],
-            AttributeDefinitions=[
-                {"AttributeName": "job_id", "AttributeType": "S"},
-                {"AttributeName": "owner_id", "AttributeType": "S"},
-                {"AttributeName": "created_at", "AttributeType": "S"},
-            ],
-            GlobalSecondaryIndexes=[
-                {
-                    "IndexName": "owner-index",
-                    "KeySchema": [
-                        {"AttributeName": "owner_id", "KeyType": "HASH"},
-                        {"AttributeName": "created_at", "KeyType": "RANGE"},
-                    ],
-                    "Projection": {"ProjectionType": "ALL"},
-                }
-            ],
-            BillingMode="PAY_PER_REQUEST",
-        )
-        table.wait_until_exists()
-        yield
+pytestmark = pytest.mark.usefixtures("jobs_table")
 
 
 @pytest.fixture
