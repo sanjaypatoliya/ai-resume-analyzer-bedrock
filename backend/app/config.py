@@ -32,6 +32,12 @@ class Settings(BaseSettings):
     # DynamoDB
     dynamodb_table: str = "resume-analyzer-results"
 
+    # Cognito (login). Take the values from the Auth stack outputs.
+    # With no pool ID set, every protected endpoint answers 401.
+    cognito_user_pool_id: str | None = None
+    cognito_client_id: str | None = None
+    cognito_region: str = "us-east-1"
+
     @property
     def is_local(self) -> bool:
         return self.aws_endpoint_url is not None
