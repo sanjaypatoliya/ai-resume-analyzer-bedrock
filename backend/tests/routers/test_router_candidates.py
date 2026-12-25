@@ -6,6 +6,9 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.main import app
+from botocore.exceptions import ClientError
+from structlog.testing import capture_logs
+
 from app.services.bedrock_service import BedrockError
 
 client = TestClient(app)
@@ -114,13 +117,6 @@ def test_name_and_email_may_be_missing(alice):
     assert data["candidate_email"] is None
 
 
-def test_old_results_table_is_not_written(alice, analyzed):
-    job_id = _job(alice)
-    with patch("app.services.dynamodb_service.save_result") as save_old:
-        _add(job_id, _uploaded(alice, job_id), alice)
-    save_old.assert_not_called()
-
-
 def test_same_key_twice_returns_the_same_candidate_without_a_second_analysis(alice, analyzed):
     job_id = _job(alice)
     key = _uploaded(alice, job_id)
@@ -203,7 +199,7 @@ def test_missing_key_is_422(alice):
     "code, status, retry_after",
     [("ThrottlingException", 503, "10"), ("ModelTimeoutException", 504, None), ("AccessDeniedException", 500, None)],
 )
-def test_bedrock_errors_map_like_the_old_analyze_route(alice, candidates_table, code, status, retry_after):
+def test_bedrock_errors_map_to_http_status(alice, candidates_table, code, status, retry_after):
     job_id = _job(alice)
     key = _uploaded(alice, job_id)
     with patch("app.services.analysis_service.extract_text", return_value="t"), \
@@ -220,4 +216,45 @@ def test_unreadable_resume_is_422_and_nothing_is_stored(alice, candidates_table)
     with patch("app.services.analysis_service.extract_text", side_effect=RuntimeError("No text found")):
         response = _add(job_id, key, alice)
     assert response.status_code == 422
+    assert candidates_table.scan()["Items"] == []
+
+
+def test_unexpected_bedrock_error_is_logged_with_its_code(alice, candidates_table):
+    job_id = _job(alice)
+    key = _uploaded(alice, job_id)
+    error = BedrockError("AccessDeniedException", "AI analysis failed")
+    with patch("app.services.analysis_service.extract_text", return_value="t"), \
+         patch("app.services.analysis_service.analyze_resume", side_effect=error), \
+         capture_logs() as logs:
+        _add(job_id, key, alice)
+    alert = [entry for entry in logs if entry["event"] == "candidate_bedrock_unexpected"]
+    assert alert and alert[0]["code"] == "AccessDeniedException"
+    assert alert[0]["log_level"] == "error"
+
+
+def test_aws_error_text_does_not_reach_the_client(alice, candidates_table):
+    job_id = _job(alice)
+    key = _uploaded(alice, job_id)
+    aws = ClientError(
+        {"Error": {"Code": "AccessDeniedException", "Message": "arn:aws:iam::123456789012:role/secret"}},
+        "Converse",
+    )
+    with patch("app.services.analysis_service.extract_text", return_value="t"), \
+         patch("app.services.bedrock_service._bedrock_client") as bedrock:
+        bedrock.return_value.converse.side_effect = aws
+        response = _add(job_id, key, alice)
+    assert response.status_code == 500
+    assert response.json()["detail"] == "AI analysis failed"
+    assert "arn:aws" not in response.text
+
+
+def test_bad_model_answer_is_422_with_its_message(alice, candidates_table):
+    job_id = _job(alice)
+    key = _uploaded(alice, job_id)
+    error = RuntimeError("Failed to parse AI response — try again")
+    with patch("app.services.analysis_service.extract_text", return_value="t"), \
+         patch("app.services.analysis_service.analyze_resume", side_effect=error):
+        response = _add(job_id, key, alice)
+    assert response.status_code == 422
+    assert response.json()["detail"] == "Failed to parse AI response — try again"
     assert candidates_table.scan()["Items"] == []

@@ -133,9 +133,9 @@ def test_the_same_file_name_in_two_jobs_makes_separate_candidates(alice, bob, sc
     assert a["job_id"] != b["job_id"]
 
 
-def test_old_open_upload_keys_are_refused(alice, scoring):
+def test_keys_outside_the_jobs_prefix_are_refused(alice, scoring):
     job_id = _job(alice)
-    old_key = client.post("/api/v1/upload", json={"file_name": "cv.pdf"}).json()["s3_key"]
+    old_key = "uploads/some-uuid/cv.pdf"  # the shape the removed open upload route produced
     _put(old_key)
 
     assert _add(alice, job_id, old_key).status_code == 403

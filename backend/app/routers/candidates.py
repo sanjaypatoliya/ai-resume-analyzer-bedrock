@@ -10,7 +10,6 @@ from app.models.candidates import (
     JobUploadRequest,
     JobUploadResponse,
 )
-from app.routers.analyze import _BEDROCK_STATUS, _bedrock_http_error
 from app.services import candidates_service, jobs_service, s3_service
 from app.services.auth_service import CurrentUser
 from app.services.bedrock_service import BedrockError
@@ -19,6 +18,21 @@ router = APIRouter(prefix="/jobs", tags=["candidates"])
 logger = structlog.get_logger(__name__)
 
 _staff = require_role(ADMIN, RECRUITER)
+
+# Bedrock error code -> HTTP status. Any other code is an unexpected failure on our side (500).
+_BEDROCK_STATUS = {
+    "ThrottlingException": 503,
+    "ServiceUnavailableException": 503,
+    "ModelTimeoutException": 504,
+}
+_RETRY_AFTER_SECONDS = "10"
+
+
+def _bedrock_http_error(error: BedrockError) -> HTTPException:
+    """Turn a BedrockError into an HTTP error. The detail is the error's user-safe message."""
+    code = _BEDROCK_STATUS.get(error.code, 500)
+    headers = {"Retry-After": _RETRY_AFTER_SECONDS} if error.code == "ThrottlingException" else None
+    return HTTPException(status_code=code, detail=str(error), headers=headers)
 
 
 def _job_or_404(user: CurrentUser, job_id: str) -> dict:
