@@ -4,6 +4,7 @@ from stacks.storage_stack import StorageStack
 from stacks.database_stack import DatabaseStack
 from stacks.backend_stack import BackendStack
 from stacks.frontend_stack import FrontendStack
+from stacks.auth_stack import AuthStack
 
 app = cdk.App()
 
@@ -51,5 +52,13 @@ frontend_stack = FrontendStack(
     env=aws_env,
 )
 frontend_stack.add_dependency(backend_stack)
+
+# Stack 5 — Cognito user pool for login (admin and recruiter groups)
+auth_stack = AuthStack(
+    app,
+    f"ResumeParser-Auth-{env_name}",
+    env_name=env_name,
+    env=aws_env,
+)
 
 app.synth()

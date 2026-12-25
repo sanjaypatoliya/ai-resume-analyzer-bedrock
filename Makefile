@@ -3,7 +3,7 @@ SHELL := /bin/bash
 # CDK env name (`-c env=...`). Stack and resource names include it. Override with `make deploy DEPLOY_ENV=dev`.
 DEPLOY_ENV ?= bedrock
 
-.PHONY: test-backend test-frontend test build deploy destroy
+.PHONY: test-backend test-frontend test-infra test build deploy destroy
 
 test-backend:
 	@echo "Running backend tests..."
@@ -14,6 +14,11 @@ test-frontend:
 	@echo "Running frontend tests..."
 	@cd frontend && npm run test -- --run
 	@echo "Frontend tests passed."
+
+test-infra:
+	@echo "Running infrastructure tests..."
+	@cd infrastructure && source .venv/bin/activate && python3 -m pytest --tb=short -q
+	@echo "Infrastructure tests passed."
 
 test: test-backend test-frontend
 

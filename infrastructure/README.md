@@ -42,6 +42,7 @@ CloudFront Distribution
 | `ResumeParser-Database-dev` | DynamoDB table for analysis results |
 | `ResumeParser-Backend-dev` | VPC, ECS Fargate, ALB |
 | `ResumeParser-Frontend-dev` | CloudFront distribution + S3 static site |
+| `ResumeParser-Auth-dev` | Cognito user pool for login (groups `admin` and `recruiter`) |
 
 ### StorageStack
 - S3 bucket with server-side encryption
@@ -71,6 +72,23 @@ CloudFront Distribution
 - SPA routing: 404/403 → `index.html`
 - Automatic cache invalidation on deploy
 
+### AuthStack
+- Cognito user pool. Only admins can create users; there is no self sign-up
+- Sign in with email. Passwords need at least 12 characters. MFA is off
+- One public app client with no secret. It allows SRP sign-in only. No hosted UI and no OAuth
+- Tokens last 1 hour; the refresh token lasts 7 days
+- Groups `admin` and `recruiter`. The group name is in the token as `cognito:groups`. A user in no group gets no access
+- Outputs `UserPoolId`, `UserPoolClientId` and `AuthRegion`
+- Removal policy: DESTROY for `dev`. Any other env keeps the pool and turns on deletion protection
+
+**Create the first admin by hand** (nobody can sign up, so the first user is made with the AWS CLI; use the pool ID from the stack output):
+```bash
+aws cognito-idp admin-create-user --user-pool-id <UserPoolId> --username <email> \
+  --user-attributes Name=email,Value=<email> Name=email_verified,Value=true
+aws cognito-idp admin-add-user-to-group --user-pool-id <UserPoolId> --username <email> --group-name admin
+```
+Cognito emails a temporary password. Add `--profile resume-analyzer-bedrock` if your default profile is another account.
+
 ---
 
 ## Project Structure
@@ -84,7 +102,9 @@ infrastructure/
 │   ├── storage_stack.py      # S3 bucket
 │   ├── database_stack.py     # DynamoDB table
 │   ├── backend_stack.py      # ECS Fargate + ALB + VPC
-│   └── frontend_stack.py     # CloudFront + S3 static site
+│   ├── frontend_stack.py     # CloudFront + S3 static site
+│   └── auth_stack.py         # Cognito user pool, app client, groups
+├── tests/                    # CDK tests (run with `make test-infra`)
 ├── resume-analyzer-bedrock-1.json  # IAM policy for the deploy user (part 1)
 ├── resume-analyzer-bedrock-2.json  # IAM policy for the deploy user (part 2)
 └── resume-analyzer-bedrock-3.json  # IAM policy for the deploy user (Bedrock)

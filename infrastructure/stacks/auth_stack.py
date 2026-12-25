@@ -70,3 +70,8 @@ class AuthStack(cdk.Stack):
                 group_name=group_name,
                 description=description,
             )
+
+        # The frontend (Amplify) needs these three values.
+        cdk.CfnOutput(self, "UserPoolId", value=self.user_pool.user_pool_id)
+        cdk.CfnOutput(self, "UserPoolClientId", value=self.user_pool_client.user_pool_client_id)
+        cdk.CfnOutput(self, "AuthRegion", value=self.region)
