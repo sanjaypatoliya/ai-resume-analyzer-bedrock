@@ -2,7 +2,7 @@ import structlog
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.routers import analyze, history, upload
+from app.routers import analyze, history, jobs, upload
 
 logger = structlog.get_logger(__name__)
 
@@ -23,6 +23,7 @@ app.add_middleware(
 app.include_router(upload.router, prefix="/api/v1")
 app.include_router(analyze.router, prefix="/api/v1")
 app.include_router(history.router, prefix="/api/v1")
+app.include_router(jobs.router, prefix="/api/v1")
 
 
 @app.get("/health")
