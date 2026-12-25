@@ -53,3 +53,17 @@ class TestListResults:
             s3_service.save_result(f"id-{i}", {"overall_score": i * 10, "file_name": f"r{i}.pdf", "created_at": "2026-01-01"})
         items = s3_service.list_results(limit=3)
         assert len(items) == 3
+
+
+class TestPresignedUploadKey:
+    def test_default_key_keeps_the_old_shape(self):
+        result = s3_service.generate_presigned_upload_url("cv.pdf")
+        prefix, unique, name = result["s3_key"].split("/")
+        assert (prefix, name) == ("uploads", "cv.pdf")
+        assert unique
+
+    def test_prefix_replaces_the_uploads_prefix(self):
+        result = s3_service.generate_presigned_upload_url("cv.pdf", prefix="uploads/o/j")
+        assert result["s3_key"].startswith("uploads/o/j/")
+        assert result["s3_key"].endswith("/cv.pdf")
+        assert result["upload_fields"]["key"] == result["s3_key"]

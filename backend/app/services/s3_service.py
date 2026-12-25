@@ -45,12 +45,15 @@ def _get_client(  # type: ignore[no-untyped-def]
     return boto3.client(service, **kwargs)
 
 
-def generate_presigned_upload_url(file_name: str) -> dict[str, str]:
-    """Generate a presigned POST URL for direct browser-to-S3 upload."""
+def generate_presigned_upload_url(file_name: str, prefix: str = "uploads") -> dict[str, str]:
+    """Generate a presigned POST URL for direct browser-to-S3 upload.
+
+    The key is `{prefix}/{uuid}/{file_name}`. The default prefix keeps the old key shape.
+    """
     settings = get_settings()
     s3 = _get_client("s3")
 
-    key = f"uploads/{uuid.uuid4()}/{file_name}"
+    key = f"{prefix}/{uuid.uuid4()}/{file_name}"
 
     presigned = s3.generate_presigned_post(
         Bucket=settings.s3_bucket,
