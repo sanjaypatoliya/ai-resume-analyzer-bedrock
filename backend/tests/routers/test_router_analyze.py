@@ -77,6 +77,24 @@ class TestAnalyzeRouter:
         assert "id" in data
         assert data["file_name"] == "resume.pdf"
 
+    def test_response_has_no_candidate_fields(self):
+        s3 = boto3.client("s3", region_name="us-east-1")
+        s3.put_object(Bucket="test-bucket", Key="uploads/uuid/resume.pdf", Body=b"fake pdf")
+        analysis = {**MOCK_ANALYSIS_RESULT, "candidate_name": "Asha Rao", "candidate_email": "a@example.com"}
+
+        with patch("app.services.analysis_service.extract_text", return_value="Resume text content"), \
+             patch("app.services.analysis_service.analyze_resume", return_value=analysis):
+            response = client.post("/api/v1/analyze", json={
+                "s3_key": "uploads/uuid/resume.pdf",
+                "job_description": "We need a Python developer with FastAPI experience"
+            })
+
+        assert response.status_code == 200
+        assert set(response.json()) == {
+            "id", "overall_score", "categories", "skills", "experience", "education",
+            "suggestions", "created_at", "file_name", "job_description",
+        }
+
     def test_result_is_saved_to_dynamodb(self):
         s3 = boto3.client("s3", region_name="us-east-1")
         s3.put_object(Bucket="test-bucket", Key="uploads/uuid/resume.pdf", Body=b"fake pdf")

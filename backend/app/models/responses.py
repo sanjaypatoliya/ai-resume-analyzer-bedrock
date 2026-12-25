@@ -37,6 +37,9 @@ class AnalysisPayload(BaseModel):
     experience: list[ExperienceItem]
     education: list[EducationItem]
     suggestions: list[str]
+    # Who the resume belongs to, or None when the resume does not say
+    candidate_name: str | None = None
+    candidate_email: str | None = None
 
 
 class AnalysisResult(BaseModel):
