@@ -15,3 +15,17 @@ export interface EducationItem {
   institution: string;
   year: string;
 }
+
+export interface Job {
+  job_id: string;
+  owner_id: string;
+  title: string;
+  description: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface JobInput {
+  title: string;
+  description: string;
+}
