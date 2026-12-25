@@ -38,6 +38,7 @@ backend_stack = BackendStack(
     env_name=env_name,
     bucket=storage_stack.bucket,
     table=database_stack.table,
+    jobs_table=database_stack.jobs_table,
     env=aws_env,
 )
 backend_stack.add_dependency(storage_stack)

@@ -20,5 +20,27 @@ class DatabaseStack(cdk.Stack):
             point_in_time_recovery=env_name != "dev",
         )
 
+        # Jobs created by recruiters. Each row stores the owner's Cognito `sub`.
+        # The index lets the API list one owner's jobs with a query, not a scan.
+        self.jobs_table = dynamodb.Table(
+            self,
+            "JobsTable",
+            table_name=f"resume-analyzer-jobs-{env_name}",
+            partition_key=dynamodb.Attribute(
+                name="job_id",
+                type=dynamodb.AttributeType.STRING,
+            ),
+            billing_mode=dynamodb.BillingMode.PAY_PER_REQUEST,
+            removal_policy=cdk.RemovalPolicy.DESTROY if env_name == "dev" else cdk.RemovalPolicy.RETAIN,
+            point_in_time_recovery=env_name != "dev",
+        )
+        self.jobs_table.add_global_secondary_index(
+            index_name="owner-index",
+            partition_key=dynamodb.Attribute(name="owner_id", type=dynamodb.AttributeType.STRING),
+            sort_key=dynamodb.Attribute(name="created_at", type=dynamodb.AttributeType.STRING),
+            projection_type=dynamodb.ProjectionType.ALL,
+        )
+
         cdk.CfnOutput(self, "TableName", value=self.table.table_name)
         cdk.CfnOutput(self, "TableArn", value=self.table.table_arn)
+        cdk.CfnOutput(self, "JobsTableName", value=self.jobs_table.table_name)
