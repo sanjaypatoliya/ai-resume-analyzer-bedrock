@@ -15,21 +15,23 @@ AWS Certified DevOps Engineer – Professional<br>
 ## Architecture
 
 ```
+Browser ── sign in ──► Cognito user pool (AuthStack)
+
 CloudFront Distribution
   ├── Default behaviour  ──► S3 Bucket (React static files)
   └── /api/v1/*          ──► Application Load Balancer
                                    │
-                              ECS Fargate (FastAPI)
+                              ECS Fargate (FastAPI, checks the Cognito token and role)
                               Private Subnet + NAT Gateway
                                    │
-                              S3 Bucket — fetch uploaded PDF
+                              S3 Bucket — resume PDFs (browser uploads with a presigned URL)
                                    │
                               AWS Textract — extract text (OCR)
                                    │
                               AWS Bedrock (Converse API) — score + suggestions
                               (via NAT Gateway → bedrock-runtime)
                                    │
-                              DynamoDB — save analysis result
+                              DynamoDB — jobs and candidates (score, analysis)
 ```
 
 ---
@@ -39,28 +41,42 @@ CloudFront Distribution
 | Stack | Description |
 |---|---|
 | `ResumeParser-Storage-dev` | S3 bucket for resume PDFs |
-| `ResumeParser-Database-dev` | DynamoDB table for analysis results |
+| `ResumeParser-Database-dev` | DynamoDB tables for jobs and candidates (plus an unused results table from v1) |
 | `ResumeParser-Backend-dev` | VPC, ECS Fargate, ALB |
 | `ResumeParser-Frontend-dev` | CloudFront distribution + S3 static site |
 | `ResumeParser-Auth-dev` | Cognito user pool for login (groups `admin` and `recruiter`) |
 
+The `dev` in the names is the env name; this repo deploys with `-c env=bedrock` (see Deploy).
+
 ### StorageStack
-- S3 bucket with server-side encryption
-- Lifecycle rules to expire uploads after 30 days
-- Removal policy: DESTROY (dev environment)
+- S3 bucket (`resume-parser-<env>-<account>`), all public access blocked, server-side encryption (S3 managed)
+- Uploads are stored as `uploads/<job_id>/<uuid>/<file>`. **There is no expiry on `uploads/`**: a resume stays until its candidate, its job or its owner's data is deleted
+- A lifecycle rule moves objects under `results/` to Infrequent Access after 30 days
+- CORS allows PUT and POST from `http://localhost:5173` and any `https://` origin (needed for browser uploads; tighten it to the CloudFront domain)
+- Removal policy: DESTROY with auto-delete of objects for `dev`; any other env retains the bucket
 
 ### DatabaseStack
-- DynamoDB table (`resume-analyzer-results`)
-- PAY_PER_REQUEST billing (no capacity planning)
-- Partition key: `id` (string)
+All tables are PAY_PER_REQUEST (no capacity planning).
+
+| Table | Keys | Use |
+|---|---|---|
+| `resume-analyzer-jobs-<env>` | `job_id` | Jobs. Each row holds the owner's Cognito `sub`. Index `owner-index` (`owner_id`, `created_at`) lists one owner's jobs with a query |
+| `resume-analyzer-candidates-<env>` | `job_id` + `candidate_id` | Candidates for a job: score, analysis, stored file key, `status` |
+| `resume-analyzer-results-<env>` | `id` | Left over from v1. Still created, no longer used by the app |
+
+- Removal policy: DESTROY for `dev`; any other env retains all three tables
+- Point-in-time recovery is on for every non-`dev` env. It can restore the tables to any second in the last 35 days, which includes rows that were deleted on purpose
 
 ### BackendStack
 - VPC with 2 AZs and 1 NAT Gateway
 - ECS Fargate service (256 CPU, 512MB memory)
 - Application Load Balancer (public)
-- Task IAM role with least-privilege permissions (S3, DynamoDB, Textract, Bedrock)
+- Task IAM role with least-privilege permissions (S3, the three DynamoDB tables and the owner index, Textract, Bedrock)
 - Bedrock access limited to the `us.anthropic.claude-sonnet-4-6` inference profile and the Sonnet 4.6 foundation model in `us-east-1`, `us-east-2` and `us-west-2` (the regions the profile routes to)
 - `BEDROCK_MODEL_ID` and `BEDROCK_REGION` set as plain environment variables. No API key or SSM secret is used
+- The table names are passed as `DYNAMODB_TABLE`, `DYNAMODB_JOBS_TABLE` and `DYNAMODB_CANDIDATES_TABLE`
+- > [!WARNING]
+  > **Known gap:** the stack does not pass `COGNITO_USER_POOL_ID`, `COGNITO_CLIENT_ID` or `COGNITO_REGION` to the container. The backend then refuses every request with 401 ("login is not configured"), so a deployed app cannot be used until this is fixed. The Auth stack is separate and the Backend stack does not depend on it yet.
 - ALB idle timeout: 120s (for Bedrock response time)
 - Docker image built for `linux/amd64` (works on Apple Silicon Macs)
 
@@ -89,6 +105,13 @@ aws cognito-idp admin-add-user-to-group --user-pool-id <UserPoolId> --username <
 ```
 Cognito emails a temporary password. Add `--profile resume-analyzer-bedrock` if your default profile is another account.
 
+**Find a user's id.** The Users page (`/admin/users`) asks for a user's id, which is the Cognito `sub`:
+```bash
+aws cognito-idp admin-get-user --user-pool-id <UserPoolId> --username <email> \
+  --query "UserAttributes[?Name=='sub'].Value" --output text
+```
+Check that id before you delete a user's data. Deletes cannot be undone from the app. Deleting the data does not remove the Cognito account; do that last, by hand.
+
 ---
 
 ## Project Structure
@@ -99,8 +122,8 @@ infrastructure/
 ├── cdk.json                  # CDK config (profile: resume-analyzer-bedrock)
 ├── requirements.txt          # CDK Python dependencies
 ├── stacks/
-│   ├── storage_stack.py      # S3 bucket
-│   ├── database_stack.py     # DynamoDB table
+│   ├── storage_stack.py      # S3 bucket (no expiry on uploads)
+│   ├── database_stack.py     # DynamoDB: jobs, candidates, unused results table
 │   ├── backend_stack.py      # ECS Fargate + ALB + VPC
 │   ├── frontend_stack.py     # CloudFront + S3 static site
 │   └── auth_stack.py         # Cognito user pool, app client, groups
@@ -152,6 +175,13 @@ cdk bootstrap --profile resume-analyzer-bedrock
 
 ## Deploy
 
+**Order for a first deploy.** The frontend build needs the Cognito values, so deploy the Auth stack first:
+```bash
+cd infrastructure
+cdk deploy ResumeParser-Auth-bedrock -c env=bedrock
+```
+Put the outputs `UserPoolId` and `UserPoolClientId` in `frontend/.env` as `VITE_COGNITO_USER_POOL_ID` and `VITE_COGNITO_CLIENT_ID`, then deploy everything. After that, create the first admin (see AuthStack).
+
 **Via Makefile (recommended — runs tests first):**
 ```bash
 make deploy
@@ -170,18 +200,22 @@ CDK reads `profile: resume-analyzer-bedrock` from `cdk.json` automatically.
 cd infrastructure && cdk deploy --all -c env=bedrock
 ```
 
-With a non-`dev` env, the uploads bucket and the DynamoDB table are retained on destroy. Delete them by hand before redeploying (`resume-parser-bedrock-<account>` and `resume-analyzer-results-bedrock`).
+With a non-`dev` env, the uploads bucket, the three DynamoDB tables and the Cognito user pool are retained on destroy. Delete them by hand before redeploying (`resume-parser-bedrock-<account>`, `resume-analyzer-results-bedrock`, `resume-analyzer-jobs-bedrock`, `resume-analyzer-candidates-bedrock` and the user pool). The retained bucket and tables hold resumes and analyses, so check what is in them first. The user pool has deletion protection on; turn it off before deleting.
 
 ---
 
 ## Destroy
 
 ```bash
+make destroy
+```
+or, without `make`:
+```bash
 cd infrastructure
-cdk destroy --all
+cdk destroy --all -c env=bedrock
 ```
 
-> This deletes all AWS resources including S3 buckets and DynamoDB data.
+> With env `dev` this deletes everything, including the S3 bucket and DynamoDB data. With any other env the bucket, tables and user pool are kept (see above).
 
 ---
 
@@ -191,6 +225,8 @@ The `resume-analyzer-bedrock` IAM user needs the policies in:
 - `resume-analyzer-bedrock-1.json` — S3, Textract, DynamoDB, CloudFormation, ECR, SSM, STS (assume the `cdk-*` roles)
 - `resume-analyzer-bedrock-2.json` — ECS, EC2, ELB, IAM, CloudFront, CloudWatch Logs
 - `resume-analyzer-bedrock-3.json` — Bedrock: invoke on the inference profile and its routed models, plus read-only inspect actions
+
+> **These sample files are out of date.** They do not cover Cognito (the Auth stack) or the jobs and candidates tables, so a deploy with them will fail on the Auth and Database stacks. Add those permissions to the deploy user by hand before deploying.
 
 Create each file as a managed policy (AWS Console → IAM → Policies → Create policy → JSON; a managed policy is limited to 6,144 characters, which is why the permissions are split) and attach all three to the user (IAM → Users → Add permissions → Attach policies directly).
 
