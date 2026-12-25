@@ -29,3 +29,28 @@ export interface JobInput {
   title: string;
   description: string;
 }
+
+export interface Candidate {
+  job_id: string;
+  candidate_id: string;
+  file_name: string;
+  s3_key: string;
+  status: string;
+  created_at: string;
+  candidate_name: string | null;
+  candidate_email: string | null;
+  overall_score: number;
+  categories: CategoryScore[];
+  skills: string[];
+  experience: ExperienceItem[];
+  education: EducationItem[];
+  suggestions: string[];
+}
+
+export interface JobUploadItem {
+  file_name: string;
+  upload_url: string;
+  upload_fields: Record<string, string>;
+  s3_key: string;
+  expires_in: number;
+}

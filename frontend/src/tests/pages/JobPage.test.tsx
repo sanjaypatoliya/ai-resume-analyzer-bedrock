@@ -1,0 +1,310 @@
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { AxiosError } from "axios";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import apiClient from "../../api/client";
+import { uploadToS3 } from "../../api/s3Upload";
+import { JobPage } from "../../pages/JobPage";
+import type { Candidate, Job } from "../../types";
+
+vi.mock("../../api/client", () => ({ default: { get: vi.fn(), post: vi.fn() } }));
+vi.mock("../../api/s3Upload", () => ({ uploadToS3: vi.fn() }));
+
+const api = vi.mocked(apiClient);
+const s3 = vi.mocked(uploadToS3);
+
+const JOB: Job = {
+  job_id: "j1",
+  owner_id: "u1",
+  title: "Python developer",
+  description: "Build APIs",
+  created_at: "2026-12-01T10:00:00+00:00",
+  updated_at: "2026-12-01T10:00:00+00:00",
+};
+
+function candidate(id: string, name: string | null, score: number): Candidate {
+  return {
+    job_id: "j1",
+    candidate_id: id,
+    file_name: `${id}.pdf`,
+    s3_key: `uploads/u1/j1/x/${id}.pdf`,
+    status: "done",
+    created_at: "2026-12-02T10:00:00+00:00",
+    candidate_name: name,
+    candidate_email: name ? `${name.toLowerCase()}@example.com` : null,
+    overall_score: score,
+    categories: [{ name: "Skills Match", score: 80, rationale: "Strong Python" }],
+    skills: ["Python", "AWS"],
+    experience: [{ title: "Dev", company: "Acme", duration: "2021-2024" }],
+    education: [{ degree: "BS CS", institution: "Uni", year: "2020" }],
+    suggestions: ["Add keywords"],
+  };
+}
+
+function failure(status: number, detail?: string) {
+  return new AxiosError("failed", "ERR", undefined, undefined, { status, data: { detail } } as never);
+}
+
+function pdf(name: string) {
+  return new File(["%PDF"], name, { type: "application/pdf" });
+}
+
+let candidates: Candidate[];
+let uploadCalls: string[][];
+let analyseHandler: (key: string) => Promise<unknown>;
+
+function route(url: string, body?: unknown) {
+  if (url === "/jobs/j1/upload") {
+    const names = (body as { file_names: string[] }).file_names;
+    uploadCalls.push(names);
+    return Promise.resolve({
+      data: {
+        uploads: names.map((name) => ({
+          file_name: name,
+          upload_url: "https://s3.example/up",
+          upload_fields: { key: `uploads/u1/j1/x/${name}` },
+          s3_key: `uploads/u1/j1/x/${name}`,
+          expires_in: 300,
+        })),
+      },
+    });
+  }
+  if (url === "/jobs/j1/candidates") return analyseHandler((body as { s3_key: string }).s3_key);
+  return Promise.reject(new Error(`unexpected ${url}`));
+}
+
+function renderPage() {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+  return render(
+    <QueryClientProvider client={client}>
+      <MemoryRouter initialEntries={["/jobs/j1"]}>
+        <Routes>
+          <Route path="/" element={<p>jobs list</p>} />
+          <Route path="/jobs/:jobId" element={<JobPage />} />
+        </Routes>
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+}
+
+async function pick(...files: File[]) {
+  await userEvent.upload(await screen.findByLabelText("Add resumes"), files);
+}
+
+beforeEach(() => {
+  vi.resetAllMocks();
+  candidates = [];
+  uploadCalls = [];
+  analyseHandler = async (key) => {
+    const name = key.split("/").pop()!.replace(".pdf", "");
+    const created = candidate(name, name, 70);
+    candidates.push(created);
+    return { data: created };
+  };
+  api.get.mockImplementation((url: string) =>
+    url === "/jobs/j1" ? Promise.resolve({ data: JOB }) : Promise.resolve({ data: candidates }),
+  );
+  api.post.mockImplementation(route as never);
+  s3.mockResolvedValue(undefined);
+});
+
+describe("page", () => {
+  it("shows the job and an empty candidate list", async () => {
+    renderPage();
+    expect(await screen.findByRole("heading", { name: "Python developer" })).toBeInTheDocument();
+    expect(screen.getByText("Build APIs")).toBeInTheDocument();
+    expect(await screen.findByText(/No candidates yet/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /All jobs/ })).toHaveAttribute("href", "/");
+  });
+
+  it("shows not found for a job that is not yours", async () => {
+    api.get.mockRejectedValue(failure(404, "Job not found"));
+    renderPage();
+    expect(await screen.findByRole("alert")).toHaveTextContent("Job not found");
+    expect(screen.getByRole("link", { name: "Back to jobs" })).toBeInTheDocument();
+  });
+});
+
+describe("ranked candidates", () => {
+  it("lists them in the order the API gives, with name, email and score", async () => {
+    candidates = [candidate("a", "Asha", 90), candidate("b", "Ben", 70)];
+    renderPage();
+    const rows = await screen.findAllByRole("listitem");
+    expect(within(rows[0]).getByText("Asha")).toBeInTheDocument();
+    expect(within(rows[0]).getByLabelText("Score 90")).toBeInTheDocument();
+    expect(within(rows[0]).getByText(/asha@example.com/)).toBeInTheDocument();
+    expect(within(rows[1]).getByText("Ben")).toBeInTheDocument();
+  });
+
+  it("says when the resume had no name or email", async () => {
+    candidates = [candidate("a", null, 60)];
+    renderPage();
+    expect(await screen.findByText("Name not found in resume")).toBeInTheDocument();
+    expect(screen.getByText(/Email not found in resume/)).toBeInTheDocument();
+  });
+
+  it("expands a row to show the analysis, and hides it again", async () => {
+    candidates = [candidate("a", "Asha", 90)];
+    renderPage();
+    await screen.findByText("Asha");
+    expect(screen.queryByText(/Strong Python/)).not.toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: "Show details" }));
+    expect(screen.getByText(/Strong Python/)).toBeInTheDocument();
+    expect(screen.getByText("AWS")).toBeInTheDocument();
+    expect(screen.getByText(/Dev, Acme/)).toBeInTheDocument();
+    expect(screen.getByText(/BS CS, Uni/)).toBeInTheDocument();
+    expect(screen.getByText("Add keywords")).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: "Hide details" }));
+    expect(screen.queryByText(/Strong Python/)).not.toBeInTheDocument();
+  });
+
+  it("shows an error when the list cannot be loaded", async () => {
+    api.get.mockImplementation((url: string) =>
+      url === "/jobs/j1" ? Promise.resolve({ data: JOB }) : Promise.reject(failure(500)),
+    );
+    renderPage();
+    expect(await screen.findByText("Could not load the candidates.")).toBeInTheDocument();
+  });
+});
+
+describe("adding resumes", () => {
+  it("asks for upload URLs once for the batch, uploads and analyses each file, then shows them", async () => {
+    renderPage();
+    await pick(pdf("one.pdf"), pdf("two.pdf"));
+
+    expect(await screen.findByText("one")).toBeInTheDocument();
+    expect(screen.getByText("two")).toBeInTheDocument();
+    expect(uploadCalls).toEqual([["one.pdf", "two.pdf"]]);
+    expect(s3).toHaveBeenCalledTimes(2);
+    expect(api.post).toHaveBeenCalledWith("/jobs/j1/candidates", { s3_key: "uploads/u1/j1/x/one.pdf" });
+    // finished files leave the queue
+    await waitFor(() => expect(screen.queryByLabelText("Upload queue")).not.toBeInTheDocument());
+  });
+
+  it("runs at most 3 analyses at a time", async () => {
+    const gates: Array<() => void> = [];
+    let inFlight = 0;
+    let peak = 0;
+    analyseHandler = async (key) => {
+      inFlight += 1;
+      peak = Math.max(peak, inFlight);
+      await new Promise<void>((resolve) => gates.push(resolve));
+      inFlight -= 1;
+      const name = key.split("/").pop()!.replace(".pdf", "");
+      const created = candidate(name, name, 70);
+      candidates.push(created);
+      return { data: created };
+    };
+    renderPage();
+    await pick(...["a", "b", "c", "d", "e"].map((n) => pdf(`${n}.pdf`)));
+
+    await waitFor(() => expect(gates).toHaveLength(3));
+    expect(peak).toBe(3);
+    expect(within(screen.getByLabelText("Upload queue")).getAllByText("Waiting")).toHaveLength(2);
+
+    gates[0]();
+    await waitFor(() => expect(gates).toHaveLength(4));
+    gates[1]();
+    gates[2]();
+    await waitFor(() => expect(gates).toHaveLength(5));
+    gates[3]();
+    gates[4]();
+
+    await waitFor(() => expect(screen.getAllByText(/^[a-e]$/)).toHaveLength(5));
+    expect(peak).toBe(3);
+  });
+
+  it("skips files that are not PDFs and says so", async () => {
+    renderPage();
+    const input = await screen.findByLabelText("Add resumes");
+    // userEvent.upload honours `accept`, so send the change directly
+    const { fireEvent } = await import("@testing-library/react");
+    fireEvent.change(input, { target: { files: [pdf("good.pdf"), new File(["x"], "notes.txt", { type: "text/plain" })] } });
+
+    expect(await screen.findByRole("status")).toHaveTextContent("Only PDF files are accepted");
+    expect(await screen.findByText("good")).toBeInTheDocument();
+    expect(uploadCalls).toEqual([["good.pdf"]]);
+  });
+
+  it("takes only the first 10 files and says so", async () => {
+    renderPage();
+    await pick(...Array.from({ length: 12 }, (_, i) => pdf(`f${i}.pdf`)));
+    expect(await screen.findByRole("status")).toHaveTextContent("Up to 10 files at a time");
+    expect(uploadCalls[0]).toHaveLength(10);
+  });
+
+  it("does nothing when only non-PDF files are chosen", async () => {
+    renderPage();
+    const input = await screen.findByLabelText("Add resumes");
+    const { fireEvent } = await import("@testing-library/react");
+    fireEvent.change(input, { target: { files: [new File(["x"], "notes.txt")] } });
+    expect(await screen.findByRole("status")).toBeInTheDocument();
+    expect(api.post).not.toHaveBeenCalled();
+  });
+
+  it("marks every file failed when the upload URLs cannot be fetched", async () => {
+    api.post.mockRejectedValue(failure(404, "Job not found"));
+    renderPage();
+    await pick(pdf("a.pdf"), pdf("b.pdf"));
+    const queue = await screen.findByLabelText("Upload queue");
+    await waitFor(() => expect(within(queue).getAllByText("Job not found")).toHaveLength(2));
+    expect(s3).not.toHaveBeenCalled();
+  });
+});
+
+describe("a failed file", () => {
+  it("shows the reason, leaves the other files alone, and can be retried", async () => {
+    let attempts = 0;
+    analyseHandler = async (key) => {
+      const name = key.split("/").pop()!.replace(".pdf", "");
+      if (name === "bad" && attempts++ === 0) throw failure(503, "AI service is busy. Try again shortly.");
+      const created = candidate(name, name, 70);
+      candidates.push(created);
+      return { data: created };
+    };
+    renderPage();
+    await pick(pdf("good.pdf"), pdf("bad.pdf"));
+
+    expect(await screen.findByText("good")).toBeInTheDocument();
+    const queue = await screen.findByLabelText("Upload queue");
+    expect(within(queue).getByText("bad.pdf")).toBeInTheDocument();
+    expect(within(queue).getByText("AI service is busy. Try again shortly.")).toBeInTheDocument();
+
+    await userEvent.click(within(queue).getByRole("button", { name: "Retry" }));
+
+    expect(await screen.findByText("bad")).toBeInTheDocument();
+    // already uploaded: no second upload, no second S3 send
+    expect(s3).toHaveBeenCalledTimes(2);
+    expect(uploadCalls).toEqual([["good.pdf", "bad.pdf"]]);
+    await waitFor(() => expect(screen.queryByLabelText("Upload queue")).not.toBeInTheDocument());
+  });
+
+  it("asks for a fresh upload URL when the S3 upload itself failed", async () => {
+    s3.mockRejectedValueOnce(new Error("Upload failed (403)"));
+    renderPage();
+    await pick(pdf("a.pdf"));
+    const queue = await screen.findByLabelText("Upload queue");
+    expect(await within(queue).findByText("Could not process this file.")).toBeInTheDocument();
+
+    await userEvent.click(within(queue).getByRole("button", { name: "Retry" }));
+
+    expect(await screen.findByText("a")).toBeInTheDocument();
+    expect(uploadCalls).toEqual([["a.pdf"], ["a.pdf"]]);
+  });
+
+  it("can be dismissed", async () => {
+    analyseHandler = async () => {
+      throw failure(422);
+    };
+    renderPage();
+    await pick(pdf("a.pdf"));
+    const queue = await screen.findByLabelText("Upload queue");
+    expect(await within(queue).findByText("Check the values you entered.")).toBeInTheDocument();
+    await userEvent.click(within(queue).getByRole("button", { name: "Dismiss" }));
+    expect(screen.queryByLabelText("Upload queue")).not.toBeInTheDocument();
+  });
+});
