@@ -32,6 +32,7 @@ class Settings(BaseSettings):
     # DynamoDB
     dynamodb_table: str = "resume-analyzer-results"
     dynamodb_jobs_table: str = "resume-analyzer-jobs"
+    dynamodb_candidates_table: str = "resume-analyzer-candidates"
 
     # Cognito (login). Take the values from the Auth stack outputs.
     # With no pool ID set, every protected endpoint answers 401.

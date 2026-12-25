@@ -26,6 +26,7 @@ class BackendStack(cdk.Stack):
         bucket: s3.Bucket,
         table: dynamodb.Table,
         jobs_table: dynamodb.Table,
+        candidates_table: dynamodb.Table,
         **kwargs,  # type: ignore[no-untyped-def]
     ) -> None:
         super().__init__(scope, construct_id, **kwargs)
@@ -54,6 +55,7 @@ class BackendStack(cdk.Stack):
         # DynamoDB permissions
         table.grant_read_write_data(task_role)
         jobs_table.grant_read_write_data(task_role)  # includes the owner index
+        candidates_table.grant_read_write_data(task_role)
 
         # Textract permissions
         task_role.add_to_policy(
@@ -100,6 +102,7 @@ class BackendStack(cdk.Stack):
                     "S3_PRESIGNED_URL_EXPIRY": "300",
                     "DYNAMODB_TABLE": table.table_name,
                     "DYNAMODB_JOBS_TABLE": jobs_table.table_name,
+                    "DYNAMODB_CANDIDATES_TABLE": candidates_table.table_name,
                     "BEDROCK_MODEL_ID": BEDROCK_PROFILE_ID,
                     "BEDROCK_REGION": "us-east-1",
                 },

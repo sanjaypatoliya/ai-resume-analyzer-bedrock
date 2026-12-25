@@ -41,6 +41,20 @@ class DatabaseStack(cdk.Stack):
             projection_type=dynamodb.ProjectionType.ALL,
         )
 
+        # Candidates analysed for a job. One partition per job, so a job's candidates are
+        # read with one query. `status` is `done` in v2.0 (see the event-driven plan for v2.1).
+        self.candidates_table = dynamodb.Table(
+            self,
+            "CandidatesTable",
+            table_name=f"resume-analyzer-candidates-{env_name}",
+            partition_key=dynamodb.Attribute(name="job_id", type=dynamodb.AttributeType.STRING),
+            sort_key=dynamodb.Attribute(name="candidate_id", type=dynamodb.AttributeType.STRING),
+            billing_mode=dynamodb.BillingMode.PAY_PER_REQUEST,
+            removal_policy=cdk.RemovalPolicy.DESTROY if env_name == "dev" else cdk.RemovalPolicy.RETAIN,
+            point_in_time_recovery=env_name != "dev",
+        )
+
         cdk.CfnOutput(self, "TableName", value=self.table.table_name)
         cdk.CfnOutput(self, "TableArn", value=self.table.table_arn)
         cdk.CfnOutput(self, "JobsTableName", value=self.jobs_table.table_name)
+        cdk.CfnOutput(self, "CandidatesTableName", value=self.candidates_table.table_name)
