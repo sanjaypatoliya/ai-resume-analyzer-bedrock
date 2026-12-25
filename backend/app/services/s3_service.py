@@ -85,6 +85,11 @@ def object_exists(key: str) -> bool:
         return False
 
 
+def delete_object(key: str) -> None:
+    """Delete one object. Deleting a key that is already gone is not an error."""
+    _get_client("s3").delete_object(Bucket=get_settings().s3_bucket, Key=key)
+
+
 def save_result(result_id: str, data: dict) -> None:  # type: ignore[type-arg]
     """Persist analysis result JSON to S3."""
     settings = get_settings()

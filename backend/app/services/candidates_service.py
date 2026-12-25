@@ -6,7 +6,7 @@ from boto3.dynamodb.conditions import Key  # type: ignore[import-untyped]
 from botocore.exceptions import ClientError  # type: ignore[import-untyped]
 
 from app.config import get_settings
-from app.services import analysis_service
+from app.services import analysis_service, s3_service
 from app.services.dynamodb_service import _get_table
 
 logger = structlog.get_logger(__name__)
@@ -42,6 +42,23 @@ def list_candidates(job_id: str) -> list[dict]:
     items.sort(key=lambda c: c["created_at"], reverse=True)  # stable: newest first among ties
     items.sort(key=lambda c: c["overall_score"], reverse=True)
     return items
+
+
+def delete_candidate(job: dict, candidate_id: str) -> bool:
+    """Delete one candidate's resume file, then the row. False if the job has no such candidate.
+
+    The file goes first, so a failure leaves the row and the call can be repeated. Only the key
+    stored on the row is deleted, and only if it sits under this job's prefix.
+    """
+    row = get_candidate(job["job_id"], candidate_id)
+    if row is None:
+        return False
+    key = row.get("s3_key", "")
+    if key.startswith(f"uploads/{job['job_id']}/"):
+        s3_service.delete_object(key)
+    _table().delete_item(Key={"job_id": job["job_id"], "candidate_id": candidate_id})
+    logger.info("candidate_deleted", job_id=job["job_id"], candidate_id=candidate_id)
+    return True
 
 
 def analyze_candidate(job: dict, s3_key: str) -> dict:

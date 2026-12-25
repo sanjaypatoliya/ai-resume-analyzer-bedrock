@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import apiClient from "../api/client";
 import type { Candidate, Job } from "../types";
 
@@ -17,5 +17,15 @@ export function useCandidates(jobId: string) {
     queryKey: candidatesKey(jobId),
     queryFn: async () =>
       (await apiClient.get<Candidate[]>(`/jobs/${encodeURIComponent(jobId)}/candidates`)).data,
+  });
+}
+
+export function useDeleteCandidate(jobId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (candidateId: string) => {
+      await apiClient.delete(`/jobs/${encodeURIComponent(jobId)}/candidates/${encodeURIComponent(candidateId)}`);
+    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: candidatesKey(jobId) }),
   });
 }

@@ -1,7 +1,7 @@
 import { useState, type ChangeEvent } from "react";
 import { Link, useParams } from "react-router-dom";
 import { apiErrorMessage } from "../api/errors";
-import { useCandidates, useJob } from "../hooks/useCandidates";
+import { useCandidates, useDeleteCandidate, useJob } from "../hooks/useCandidates";
 import { useCandidateUploads, type UploadItem } from "../hooks/useCandidateUploads";
 import type { Candidate } from "../types";
 
@@ -101,8 +101,10 @@ function CandidateDetails({ candidate }: { candidate: Candidate }) {
   );
 }
 
-function CandidateRow({ candidate, rank }: { candidate: Candidate; rank: number }) {
+function CandidateRow({ candidate, rank, jobId }: { candidate: Candidate; rank: number; jobId: string }) {
   const [open, setOpen] = useState(false);
+  const [confirming, setConfirming] = useState(false);
+  const remove = useDeleteCandidate(jobId);
   return (
     <li className="bg-white rounded-2xl border border-gray-100 shadow-sm p-4">
       <div className="flex items-center justify-between gap-4">
@@ -126,8 +128,43 @@ function CandidateRow({ candidate, rank }: { candidate: Candidate; rank: number 
           >
             {open ? "Hide details" : "Show details"}
           </button>
+          {!confirming && (
+            <button
+              onClick={() => setConfirming(true)}
+              className="px-3 py-1 text-sm text-red-600 border border-red-200 rounded-lg hover:bg-red-50"
+            >
+              Delete
+            </button>
+          )}
         </div>
       </div>
+      {confirming && (
+        <div className="mt-3 flex flex-wrap items-center gap-3 text-sm">
+          <span className="text-red-700">Delete this resume and its score permanently?</span>
+          <button
+            onClick={() => remove.mutate(candidate.candidate_id, { onSuccess: () => setConfirming(false) })}
+            disabled={remove.isPending}
+            className="px-3 py-1 text-white bg-red-600 rounded-lg disabled:opacity-50"
+          >
+            Yes, delete
+          </button>
+          <button
+            onClick={() => {
+              remove.reset();
+              setConfirming(false);
+            }}
+            disabled={remove.isPending}
+            className="text-gray-600 hover:underline"
+          >
+            Cancel
+          </button>
+          {remove.isError && (
+            <span role="alert" className="text-red-600">
+              {apiErrorMessage(remove.error, "Could not delete the resume.")}
+            </span>
+          )}
+        </div>
+      )}
       {open && <CandidateDetails candidate={candidate} />}
     </li>
   );
@@ -186,7 +223,7 @@ export function JobPage() {
         )}
         <ol className="space-y-3">
           {candidates.data?.map((candidate, index) => (
-            <CandidateRow key={candidate.candidate_id} candidate={candidate} rank={index + 1} />
+            <CandidateRow key={candidate.candidate_id} candidate={candidate} rank={index + 1} jobId={jobId} />
           ))}
         </ol>
       </section>

@@ -9,7 +9,7 @@ import { uploadToS3 } from "../../api/s3Upload";
 import { JobPage } from "../../pages/JobPage";
 import type { Candidate, Job } from "../../types";
 
-vi.mock("../../api/client", () => ({ default: { get: vi.fn(), post: vi.fn() } }));
+vi.mock("../../api/client", () => ({ default: { get: vi.fn(), post: vi.fn(), delete: vi.fn() } }));
 vi.mock("../../api/s3Upload", () => ({ uploadToS3: vi.fn() }));
 
 const api = vi.mocked(apiClient);
@@ -306,5 +306,53 @@ describe("a failed file", () => {
     expect(await within(queue).findByText("Check the values you entered.")).toBeInTheDocument();
     await userEvent.click(within(queue).getByRole("button", { name: "Dismiss" }));
     expect(screen.queryByLabelText("Upload queue")).not.toBeInTheDocument();
+  });
+});
+
+describe("delete a candidate", () => {
+  async function openConfirm(name: string) {
+    const row = (await screen.findByText(name)).closest("li") as HTMLElement;
+    await userEvent.click(within(row).getByRole("button", { name: "Delete" }));
+    return row;
+  }
+
+  it("asks first, and Cancel deletes nothing", async () => {
+    candidates = [candidate("a", "Asha", 90)];
+    renderPage();
+    const row = await openConfirm("Asha");
+    expect(within(row).getByText(/permanently/)).toBeInTheDocument();
+
+    await userEvent.click(within(row).getByRole("button", { name: "Cancel" }));
+
+    expect(api.delete).not.toHaveBeenCalled();
+    expect(within(row).getByRole("button", { name: "Delete" })).toBeInTheDocument();
+  });
+
+  it("deletes after Yes and refreshes the list", async () => {
+    candidates = [candidate("a", "Asha", 90), candidate("b", "Ben", 70)];
+    api.delete.mockImplementation(async () => {
+      candidates = candidates.filter((c) => c.candidate_id !== "a");
+      return { data: undefined };
+    });
+    renderPage();
+    const row = await openConfirm("Asha");
+
+    await userEvent.click(within(row).getByRole("button", { name: "Yes, delete" }));
+
+    await waitFor(() => expect(screen.queryByText("Asha")).not.toBeInTheDocument());
+    expect(api.delete).toHaveBeenCalledWith("/jobs/j1/candidates/a");
+    expect(screen.getByText("Ben")).toBeInTheDocument();
+  });
+
+  it("shows the error and keeps the candidate when the delete fails", async () => {
+    candidates = [candidate("a", "Asha", 90)];
+    api.delete.mockRejectedValue(failure(404, "Candidate not found"));
+    renderPage();
+    const row = await openConfirm("Asha");
+
+    await userEvent.click(within(row).getByRole("button", { name: "Yes, delete" }));
+
+    expect(await within(row).findByRole("alert")).toHaveTextContent("Candidate not found");
+    expect(screen.getByText("Asha")).toBeInTheDocument();
   });
 });

@@ -108,3 +108,11 @@ def list_candidates(job_id: str, user: CurrentUser = Depends(_staff)) -> list[di
     """The job's candidates, ranked by score (highest first, ties newest first)."""
     _job_or_404(user, job_id)
     return candidates_service.list_candidates(job_id)
+
+
+@router.delete("/{job_id}/candidates/{candidate_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_candidate(job_id: str, candidate_id: str, user: CurrentUser = Depends(_staff)) -> None:
+    """Permanently delete one candidate and their resume file."""
+    job = _job_or_404(user, job_id)
+    if not candidates_service.delete_candidate(job, candidate_id):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Candidate not found")
