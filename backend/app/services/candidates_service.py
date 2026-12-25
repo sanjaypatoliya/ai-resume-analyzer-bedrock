@@ -2,6 +2,7 @@ import uuid
 from datetime import UTC, datetime
 
 import structlog
+from boto3.dynamodb.conditions import Key  # type: ignore[import-untyped]
 from botocore.exceptions import ClientError  # type: ignore[import-untyped]
 
 from app.config import get_settings
@@ -24,6 +25,23 @@ def candidate_id_for(s3_key: str) -> str:
 
 def get_candidate(job_id: str, candidate_id: str) -> dict | None:
     return _table().get_item(Key={"job_id": job_id, "candidate_id": candidate_id}).get("Item")
+
+
+def list_candidates(job_id: str) -> list[dict]:
+    """A job's candidates, best score first. Equal scores: newest first."""
+    table = _table()
+    items: list[dict] = []
+    kwargs: dict = {"KeyConditionExpression": Key("job_id").eq(job_id)}
+    while True:
+        response = table.query(**kwargs)
+        items.extend(response.get("Items", []))
+        last = response.get("LastEvaluatedKey")
+        if not last:
+            break
+        kwargs["ExclusiveStartKey"] = last
+    items.sort(key=lambda c: c["created_at"], reverse=True)  # stable: newest first among ties
+    items.sort(key=lambda c: c["overall_score"], reverse=True)
+    return items
 
 
 def analyze_candidate(job: dict, s3_key: str) -> dict:

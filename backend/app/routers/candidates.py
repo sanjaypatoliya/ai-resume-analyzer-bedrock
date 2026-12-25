@@ -87,3 +87,10 @@ def add_candidate(job_id: str, body: CandidateCreate, user: CurrentUser = Depend
     except RuntimeError as e:
         logger.error("candidate_analysis_failed", job_id=job_id, error=str(e))
         raise HTTPException(status_code=422, detail=str(e))
+
+
+@router.get("/{job_id}/candidates", response_model=list[Candidate])
+def list_candidates(job_id: str, user: CurrentUser = Depends(_staff)) -> list[dict]:
+    """The job's candidates, ranked by score (highest first, ties newest first)."""
+    _job_or_404(user, job_id)
+    return candidates_service.list_candidates(job_id)
