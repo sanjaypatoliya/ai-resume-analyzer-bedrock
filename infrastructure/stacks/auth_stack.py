@@ -33,3 +33,26 @@ class AuthStack(cdk.Stack):
             removal_policy=cdk.RemovalPolicy.DESTROY if is_dev else cdk.RemovalPolicy.RETAIN,
             deletion_protection=not is_dev,
         )
+
+        # Public client for the browser: no secret (a browser cannot keep one),
+        # SRP only so the password is never sent to the server, no hosted UI.
+        self.user_pool_client = self.user_pool.add_client(
+            "WebClient",
+            user_pool_client_name=f"resume-parser-web-{env_name}",
+            generate_secret=False,
+            auth_flows=cognito.AuthFlow(user_srp=True),
+            prevent_user_existence_errors=True,
+            access_token_validity=cdk.Duration.hours(1),
+            id_token_validity=cdk.Duration.hours(1),
+            refresh_token_validity=cdk.Duration.days(7),
+            enable_token_revocation=True,
+        )
+
+        # No hosted UI: CDK turns OAuth on by default, so switch it off. Amplify
+        # signs in directly against the pool with SRP.
+        cfn_client = self.user_pool_client.node.default_child
+        cfn_client.add_property_override("AllowedOAuthFlowsUserPoolClient", False)  # type: ignore[union-attr]
+        cfn_client.add_property_deletion_override("AllowedOAuthFlows")  # type: ignore[union-attr]
+        cfn_client.add_property_deletion_override("AllowedOAuthScopes")  # type: ignore[union-attr]
+        cfn_client.add_property_deletion_override("SupportedIdentityProviders")  # type: ignore[union-attr]
+        cfn_client.add_property_deletion_override("CallbackURLs")  # type: ignore[union-attr]
