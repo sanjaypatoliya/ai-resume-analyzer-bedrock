@@ -23,11 +23,10 @@ def _query_all(table, **kwargs) -> list[dict]:  # type: ignore[no-untyped-def]
         kwargs["ExclusiveStartKey"] = last
 
 
-def _delete_files(user_id: str) -> int:
-    """Delete every upload under `uploads/{user_id}/`. The trailing slash keeps `alice` from matching `alice2`."""
+def _delete_prefix(prefix: str) -> int:
+    """Delete every object under a prefix. Prefixes end in a slash so `alice/` does not match `alice2/`."""
     settings = get_settings()
     s3 = _get_client("s3")
-    prefix = f"uploads/{user_id}/"
     deleted = 0
     token: str | None = None
     while True:
@@ -44,6 +43,31 @@ def _delete_files(user_id: str) -> int:
         token = page["NextContinuationToken"]
 
 
+def _delete_files(user_id: str) -> int:
+    return _delete_prefix(f"uploads/{user_id}/")
+
+
+def _delete_candidates(job_id: str) -> int:
+    table = _get_table(get_settings().dynamodb_candidates_table)
+    rows = _query_all(table, KeyConditionExpression=Key("job_id").eq(job_id))
+    with table.batch_writer() as batch:
+        for row in rows:
+            batch.delete_item(Key={"job_id": row["job_id"], "candidate_id": row["candidate_id"]})
+    return len(rows)
+
+
+def delete_job_contents(job: dict) -> dict[str, int]:
+    """Delete a job's resume files and candidate rows. The job row itself is left to the caller,
+    who removes it last so a failure part way can be run again. Safe to run again."""
+    owner_id, job_id = job["owner_id"], job["job_id"]
+    if not owner_id or not job_id or "/" in owner_id or "/" in job_id:
+        raise ValueError("Not a valid job")
+    files = _delete_prefix(f"uploads/{owner_id}/{job_id}/")
+    candidates = _delete_candidates(job_id)
+    logger.info("job_contents_deleted", job_id=job_id, files=files, candidates=candidates)
+    return {"files": files, "candidates": candidates}
+
+
 def delete_user_data(user_id: str) -> dict[str, int]:
     """Delete everything a user owns: uploaded files, then candidates, then jobs.
 
@@ -55,7 +79,6 @@ def delete_user_data(user_id: str) -> dict[str, int]:
 
     settings = get_settings()
     jobs_table = _get_table(settings.dynamodb_jobs_table)
-    candidates_table = _get_table(settings.dynamodb_candidates_table)
 
     jobs = _query_all(
         jobs_table, IndexName=OWNER_INDEX, KeyConditionExpression=Key("owner_id").eq(user_id)
@@ -63,13 +86,7 @@ def delete_user_data(user_id: str) -> dict[str, int]:
 
     files = _delete_files(user_id)
 
-    candidates = 0
-    for job in jobs:
-        rows = _query_all(candidates_table, KeyConditionExpression=Key("job_id").eq(job["job_id"]))
-        with candidates_table.batch_writer() as batch:
-            for row in rows:
-                batch.delete_item(Key={"job_id": row["job_id"], "candidate_id": row["candidate_id"]})
-        candidates += len(rows)
+    candidates = sum(_delete_candidates(job["job_id"]) for job in jobs)
 
     with jobs_table.batch_writer() as batch:
         for job in jobs:

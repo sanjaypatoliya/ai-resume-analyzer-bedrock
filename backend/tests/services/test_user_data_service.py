@@ -142,3 +142,22 @@ def test_invalid_user_ids_are_refused_before_anything_is_deleted(aws, bad):
         user_data_service.delete_user_data(bad)
     assert len(_keys()) == 2
     assert _count(aws["jobs"]) == 1
+
+
+def test_delete_job_contents_removes_only_that_jobs_files_and_candidates(aws):
+    _job(aws, "alice", "j1", candidates=2, files=3)
+    _job(aws, "alice", "j2", candidates=1, files=1)
+    job = aws["jobs"].get_item(Key={"job_id": "j1"})["Item"]
+
+    assert user_data_service.delete_job_contents(job) == {"files": 3, "candidates": 2}
+
+    assert all("/j1/" not in key for key in _keys())
+    assert len(_keys()) == 1
+    assert _count(aws["candidates"]) == 1
+    assert _count(aws["jobs"]) == 2  # the job rows are the caller's to remove
+
+
+@pytest.mark.parametrize("job", [{"owner_id": "", "job_id": "j"}, {"owner_id": "a/b", "job_id": "j"}, {"owner_id": "a", "job_id": "x/.."}])
+def test_delete_job_contents_refuses_odd_ids(aws, job):
+    with pytest.raises(ValueError):
+        user_data_service.delete_job_contents(job)

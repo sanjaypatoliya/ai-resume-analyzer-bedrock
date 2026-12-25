@@ -7,7 +7,8 @@ from app.main import app
 client = TestClient(app)
 URL = "/api/v1/jobs"
 
-pytestmark = pytest.mark.usefixtures("jobs_table")
+# Deleting a job also touches the candidates table and the bucket
+pytestmark = pytest.mark.usefixtures("uploads_bucket")
 
 
 @pytest.fixture

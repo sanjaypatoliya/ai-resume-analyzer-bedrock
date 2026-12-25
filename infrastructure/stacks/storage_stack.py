@@ -30,11 +30,7 @@ class StorageStack(cdk.Stack):
                         )
                     ],
                 ),
-                s3.LifecycleRule(
-                    id="expire-old-uploads",
-                    prefix="uploads/",
-                    expiration=cdk.Duration.days(7),  # Delete raw uploads after 7 days
-                ),
+                # No expiry on uploads/: resumes are kept until their job (or the user's data) is deleted
             ],
             cors=[
                 s3.CorsRule(

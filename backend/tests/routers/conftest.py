@@ -96,3 +96,9 @@ def jobs_table(monkeypatch):
         )
         table.wait_until_exists()
         yield
+
+
+@pytest.fixture
+def uploads_bucket(candidates_table):
+    """The test bucket, inside the same mocked AWS as the tables."""
+    boto3.client("s3", region_name="us-east-1").create_bucket(Bucket="test-bucket")

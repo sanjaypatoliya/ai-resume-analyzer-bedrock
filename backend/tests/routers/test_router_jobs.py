@@ -8,7 +8,8 @@ URL = "/api/v1/jobs"
 BODY = {"title": "Python developer", "description": "Build APIs"}
 
 
-pytestmark = pytest.mark.usefixtures("jobs_table")
+# Deleting a job also touches the candidates table and the bucket
+pytestmark = pytest.mark.usefixtures("uploads_bucket")
 
 
 @pytest.fixture

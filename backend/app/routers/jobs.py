@@ -3,7 +3,7 @@ from fastapi import APIRouter, Depends, HTTPException, Response, status
 
 from app.auth import ADMIN, RECRUITER, require_role
 from app.models.jobs import Job, JobCreate, JobUpdate
-from app.services import jobs_service
+from app.services import jobs_service, user_data_service
 from app.services.auth_service import CurrentUser
 
 router = APIRouter(prefix="/jobs", tags=["jobs"])
@@ -45,6 +45,12 @@ def update_job(job_id: str, body: JobUpdate, user: CurrentUser = Depends(_staff)
 
 @router.delete("/{job_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_job(job_id: str, user: CurrentUser = Depends(_staff)) -> Response:
+    """Delete a job with its candidates and resume files. The job row goes last, so a failure part
+    way leaves the job in place and the delete can be tried again."""
+    job = jobs_service.get_job(user, job_id)
+    if job is None:
+        raise _not_found()
+    user_data_service.delete_job_contents(job)
     if not jobs_service.delete_job(user, job_id):
         raise _not_found()
     return Response(status_code=status.HTTP_204_NO_CONTENT)
