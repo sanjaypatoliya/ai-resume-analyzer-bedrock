@@ -7,6 +7,7 @@ from aws_cdk import (
     aws_s3 as s3,
     aws_dynamodb as dynamodb,
     aws_ecr_assets as ecr_assets,
+    aws_cognito as cognito,
 )
 from constructs import Construct
 
@@ -27,6 +28,8 @@ class BackendStack(cdk.Stack):
         table: dynamodb.Table,
         jobs_table: dynamodb.Table,
         candidates_table: dynamodb.Table,
+        user_pool: cognito.IUserPool,
+        user_pool_client: cognito.IUserPoolClient,
         **kwargs,  # type: ignore[no-untyped-def]
     ) -> None:
         super().__init__(scope, construct_id, **kwargs)
@@ -105,6 +108,10 @@ class BackendStack(cdk.Stack):
                     "DYNAMODB_CANDIDATES_TABLE": candidates_table.table_name,
                     "BEDROCK_MODEL_ID": BEDROCK_PROFILE_ID,
                     "BEDROCK_REGION": "us-east-1",
+                    # Public identifiers the API needs to check sign-in tokens
+                    "COGNITO_USER_POOL_ID": user_pool.user_pool_id,
+                    "COGNITO_CLIENT_ID": user_pool_client.user_pool_client_id,
+                    "COGNITO_REGION": user_pool.stack.region,
                 },
             ),
             public_load_balancer=True,

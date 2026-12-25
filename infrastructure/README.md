@@ -75,8 +75,7 @@ All tables are PAY_PER_REQUEST (no capacity planning).
 - Bedrock access limited to the `us.anthropic.claude-sonnet-4-6` inference profile and the Sonnet 4.6 foundation model in `us-east-1`, `us-east-2` and `us-west-2` (the regions the profile routes to)
 - `BEDROCK_MODEL_ID` and `BEDROCK_REGION` set as plain environment variables. No API key or SSM secret is used
 - The table names are passed as `DYNAMODB_TABLE`, `DYNAMODB_JOBS_TABLE` and `DYNAMODB_CANDIDATES_TABLE`
-- > [!WARNING]
-  > **Known gap:** the stack does not pass `COGNITO_USER_POOL_ID`, `COGNITO_CLIENT_ID` or `COGNITO_REGION` to the container. The backend then refuses every request with 401 ("login is not configured"), so a deployed app cannot be used until this is fixed. The Auth stack is separate and the Backend stack does not depend on it yet.
+- Cognito settings are passed as `COGNITO_USER_POOL_ID`, `COGNITO_CLIENT_ID` and `COGNITO_REGION`, taken from the Auth stack. The Backend stack depends on the Auth stack, so `cdk deploy --all` creates Auth first
 - ALB idle timeout: 120s (for Bedrock response time)
 - Docker image built for `linux/amd64` (works on Apple Silicon Macs)
 

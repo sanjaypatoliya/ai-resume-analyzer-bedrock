@@ -31,7 +31,16 @@ database_stack = DatabaseStack(
     env=aws_env,
 )
 
-# Stack 3 — ECS Fargate + ALB for FastAPI backend
+# Stack 3 — Cognito user pool for login (admin and recruiter groups).
+# Created before the backend, which needs the pool and client ids to check tokens.
+auth_stack = AuthStack(
+    app,
+    f"ResumeParser-Auth-{env_name}",
+    env_name=env_name,
+    env=aws_env,
+)
+
+# Stack 4 — ECS Fargate + ALB for FastAPI backend
 backend_stack = BackendStack(
     app,
     f"ResumeParser-Backend-{env_name}",
@@ -40,12 +49,15 @@ backend_stack = BackendStack(
     table=database_stack.table,
     jobs_table=database_stack.jobs_table,
     candidates_table=database_stack.candidates_table,
+    user_pool=auth_stack.user_pool,
+    user_pool_client=auth_stack.user_pool_client,
     env=aws_env,
 )
 backend_stack.add_dependency(storage_stack)
 backend_stack.add_dependency(database_stack)
+backend_stack.add_dependency(auth_stack)
 
-# Stack 4 — S3 + CloudFront for React frontend
+# Stack 5 — S3 + CloudFront for React frontend
 frontend_stack = FrontendStack(
     app,
     f"ResumeParser-Frontend-{env_name}",
@@ -54,13 +66,5 @@ frontend_stack = FrontendStack(
     env=aws_env,
 )
 frontend_stack.add_dependency(backend_stack)
-
-# Stack 5 — Cognito user pool for login (admin and recruiter groups)
-auth_stack = AuthStack(
-    app,
-    f"ResumeParser-Auth-{env_name}",
-    env_name=env_name,
-    env=aws_env,
-)
 
 app.synth()
