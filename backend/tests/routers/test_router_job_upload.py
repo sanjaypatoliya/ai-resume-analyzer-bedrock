@@ -49,11 +49,11 @@ def test_returns_one_upload_per_file(alice):
         assert upload["upload_fields"]["key"] == upload["s3_key"]
 
 
-def test_key_has_owner_job_uuid_and_file(alice):
+def test_key_has_job_uuid_and_file(alice):
     job_id = _job(alice)
     key = _upload(job_id, ["cv.pdf"], alice).json()["uploads"][0]["s3_key"]
-    prefix, owner, job, unique, name = key.split("/")
-    assert (prefix, owner, job, name) == ("uploads", "alice", job_id, "cv.pdf")
+    prefix, job, unique, name = key.split("/")
+    assert (prefix, job, name) == ("uploads", job_id, "cv.pdf")
     assert unique
 
 
@@ -66,7 +66,7 @@ def test_same_file_name_twice_gets_different_keys(alice):
 def test_admin_upload_uses_the_jobs_owner(alice, admin):
     job_id = _job(alice)
     key = _upload(job_id, ["cv.pdf"], admin).json()["uploads"][0]["s3_key"]
-    assert key.startswith(f"uploads/alice/{job_id}/")
+    assert key.startswith(f"uploads/{job_id}/")
 
 
 @pytest.mark.parametrize(
@@ -75,7 +75,7 @@ def test_admin_upload_uses_the_jobs_owner(alice, admin):
 def test_path_parts_in_file_names_are_dropped(alice, name):
     job_id = _job(alice)
     key = _upload(job_id, [name], alice).json()["uploads"][0]["s3_key"]
-    assert len(key.split("/")) == 5
+    assert len(key.split("/")) == 4
     assert key.endswith("/x.pdf")
     assert ".." not in key
 

@@ -34,7 +34,7 @@ def _job(headers) -> str:
 
 
 def _put_file(owner: str, job_id: str, name: str) -> str:
-    key = f"uploads/{owner}/{job_id}/uuid/{name}"
+    key = f"uploads/{job_id}/uuid/{name}"
     boto3.client("s3", region_name="us-east-1").put_object(Bucket="test-bucket", Key=key, Body=b"pdf")
     return key
 

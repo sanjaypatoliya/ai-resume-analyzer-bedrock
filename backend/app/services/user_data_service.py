@@ -43,8 +43,8 @@ def _delete_prefix(prefix: str) -> int:
         token = page["NextContinuationToken"]
 
 
-def _delete_files(user_id: str) -> int:
-    return _delete_prefix(f"uploads/{user_id}/")
+def _delete_files(job_id: str) -> int:
+    return _delete_prefix(f"uploads/{job_id}/")
 
 
 def _delete_candidates(job_id: str) -> int:
@@ -59,17 +59,17 @@ def _delete_candidates(job_id: str) -> int:
 def delete_job_contents(job: dict) -> dict[str, int]:
     """Delete a job's resume files and candidate rows. The job row itself is left to the caller,
     who removes it last so a failure part way can be run again. Safe to run again."""
-    owner_id, job_id = job["owner_id"], job["job_id"]
-    if not owner_id or not job_id or "/" in owner_id or "/" in job_id:
+    job_id = job["job_id"]
+    if not job_id or "/" in job_id:
         raise ValueError("Not a valid job")
-    files = _delete_prefix(f"uploads/{owner_id}/{job_id}/")
+    files = _delete_files(job_id)
     candidates = _delete_candidates(job_id)
     logger.info("job_contents_deleted", job_id=job_id, files=files, candidates=candidates)
     return {"files": files, "candidates": candidates}
 
 
 def delete_user_data(user_id: str) -> dict[str, int]:
-    """Delete everything a user owns: uploaded files, then candidates, then jobs.
+    """Delete everything a user owns: uploaded files and candidates of their jobs, then the jobs.
 
     Jobs go last, so a failure part way leaves the jobs to find the rest on a second run.
     Returns how many files, candidates and jobs were removed. Safe to run again.
@@ -84,7 +84,7 @@ def delete_user_data(user_id: str) -> dict[str, int]:
         jobs_table, IndexName=OWNER_INDEX, KeyConditionExpression=Key("owner_id").eq(user_id)
     )
 
-    files = _delete_files(user_id)
+    files = sum(_delete_files(job["job_id"]) for job in jobs)
 
     candidates = sum(_delete_candidates(job["job_id"]) for job in jobs)
 

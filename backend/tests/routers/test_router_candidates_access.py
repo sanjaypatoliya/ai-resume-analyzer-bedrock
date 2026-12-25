@@ -102,15 +102,14 @@ def test_my_file_cannot_be_analysed_into_someone_elses_job(alice, bob, scoring):
     assert _ids(bob, bob_job) == []
 
 
-def test_a_key_made_by_someone_else_for_my_job_is_403(alice, bob, scoring):
-    """Bob uploads under his own prefix, then names Alice's job id in the key."""
+def test_a_key_from_another_job_is_403(alice, bob, scoring):
+    """Bob's file sits under his job's prefix, so Alice cannot attach it to her job."""
     alice_job = _job(alice)
     bob_job = _job(bob)
     bobs_key = _upload_key(bob, bob_job)
-    forged = bobs_key.replace(bob_job, alice_job)
-    _put(forged)
+    _put(bobs_key)
 
-    assert _add(alice, alice_job, forged).status_code == 403
+    assert _add(alice, alice_job, bobs_key).status_code == 403
     scoring.assert_not_called()
 
 
@@ -156,7 +155,7 @@ def test_admin_uploads_land_under_the_job_owners_prefix_and_are_accepted(alice, 
     job_id = _job(alice)
     key = _upload_key(admin, job_id)
 
-    assert key.startswith(f"uploads/alice/{job_id}/")
+    assert key.startswith(f"uploads/{job_id}/")
     assert _add(admin, job_id, key).status_code == 200
     assert _add(alice, job_id, key).status_code == 200  # the owner sees it too, no second analysis
     assert scoring.call_count == 1

@@ -56,7 +56,7 @@ def _job(aws, owner, job_id, candidates=2, files=2):
     for i in range(candidates):
         aws["candidates"].put_item(Item={"job_id": job_id, "candidate_id": f"{job_id}-c{i}"})
     for i in range(files):
-        s3.put_object(Bucket=BUCKET, Key=f"uploads/{owner}/{job_id}/u{i}/cv.pdf", Body=b"x")
+        s3.put_object(Bucket=BUCKET, Key=f"uploads/{job_id}/u{i}/cv.pdf", Body=b"x")
 
 
 def _keys():
@@ -90,7 +90,7 @@ def test_other_users_data_is_untouched(aws):
 
     assert {j["job_id"] for j in aws["jobs"].scan()["Items"]} == {"j2", "j3"}
     assert {c["job_id"] for c in aws["candidates"].scan()["Items"]} == {"j2", "j3"}
-    assert all(not k.startswith("uploads/alice/") for k in _keys())
+    assert all(not k.startswith("uploads/j1/") for k in _keys())
     assert len(_keys()) == 5  # 2 + 2 files of alice2 and bob, plus the old open upload
 
 
@@ -157,7 +157,7 @@ def test_delete_job_contents_removes_only_that_jobs_files_and_candidates(aws):
     assert _count(aws["jobs"]) == 2  # the job rows are the caller's to remove
 
 
-@pytest.mark.parametrize("job", [{"owner_id": "", "job_id": "j"}, {"owner_id": "a/b", "job_id": "j"}, {"owner_id": "a", "job_id": "x/.."}])
+@pytest.mark.parametrize("job", [{"job_id": ""}, {"job_id": "x/.."}])
 def test_delete_job_contents_refuses_odd_ids(aws, job):
     with pytest.raises(ValueError):
         user_data_service.delete_job_contents(job)

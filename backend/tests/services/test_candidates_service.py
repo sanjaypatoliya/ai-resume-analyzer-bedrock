@@ -8,7 +8,7 @@ from moto import mock_aws
 from app.services import candidates_service
 
 JOB = {"job_id": "j1", "owner_id": "alice", "description": "Python"}
-KEY = "uploads/alice/j1/u/cv.pdf"
+KEY = "uploads/j1/u/cv.pdf"
 ANALYSIS = {
     "overall_score": 70,
     "categories": [],

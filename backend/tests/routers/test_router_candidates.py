@@ -149,7 +149,7 @@ def test_another_recruiters_job_is_404(alice, bob, analyzed):
 
 
 def test_unknown_job_is_404(alice, analyzed):
-    assert _add("no-such-job", "uploads/alice/no-such-job/x/cv.pdf", alice).status_code == 404
+    assert _add("no-such-job", "uploads/no-such-job/x/cv.pdf", alice).status_code == 404
 
 
 def test_requires_a_token_and_a_group(alice, make_headers, analyzed):
@@ -163,11 +163,11 @@ def test_requires_a_token_and_a_group(alice, make_headers, analyzed):
     "key",
     [
         "uploads/some-uuid/cv.pdf",                          # old open upload
-        "uploads/bob/other-job/u/cv.pdf",                    # someone else's job
-        "results/alice/{job}/u/cv.pdf",                      # outside uploads/
-        "uploads/alice/{job}",                               # prefix without the slash
-        "uploads/alice/{job}x/u/cv.pdf",                     # job id with a suffix
-        "uploads/alice/{job}/../other/u/cv.pdf",             # climbs out of the job
+        "uploads/other-job/u/cv.pdf",                          # someone else's job
+        "results/{job}/u/cv.pdf",                            # outside uploads/
+        "uploads/{job}",                                     # prefix without the slash
+        "uploads/{job}x/u/cv.pdf",                           # job id with a suffix
+        "uploads/{job}/../other/u/cv.pdf",                   # climbs out of the job
     ],
 )
 def test_key_outside_the_jobs_prefix_is_403(alice, analyzed, key):
@@ -185,7 +185,7 @@ def test_a_key_from_another_job_of_the_same_owner_is_403(alice, analyzed):
 
 def test_file_not_in_s3_is_404(alice, analyzed):
     job_id = _job(alice)
-    key = f"uploads/alice/{job_id}/u/missing.pdf"
+    key = f"uploads/{job_id}/u/missing.pdf"
     assert _add(job_id, key, alice).status_code == 404
     analyzed.assert_not_called()
 

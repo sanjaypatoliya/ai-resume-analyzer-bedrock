@@ -48,12 +48,12 @@ def get_job_upload_urls(
 ) -> JobUploadResponse:
     """Presigned upload URLs for resumes of one job.
 
-    Keys are `uploads/{owner_id}/{job_id}/{uuid}/{file}`. The owner is the job's owner, so an
-    admin's uploads use the same prefix as the recruiter's.
+    Keys are `uploads/{job_id}/{uuid}/{file}`. The owner is not in the key, so a job can change
+    owner without any file moving.
     """
     job = _job_or_404(user, job_id)
 
-    prefix = f"uploads/{job['owner_id']}/{job['job_id']}"
+    prefix = f"uploads/{job['job_id']}"
     expires_in = get_settings().s3_presigned_url_expiry
     uploads = []
     for file_name in body.file_names:
@@ -81,7 +81,7 @@ def add_candidate(job_id: str, body: CandidateCreate, user: CurrentUser = Depend
     """
     job = _job_or_404(user, job_id)
 
-    prefix = f"uploads/{job['owner_id']}/{job['job_id']}/"
+    prefix = f"uploads/{job['job_id']}/"
     if not body.s3_key.startswith(prefix) or ".." in body.s3_key.split("/"):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="File does not belong to this job")
 
