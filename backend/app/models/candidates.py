@@ -2,7 +2,12 @@ import re
 
 from pydantic import BaseModel, Field, field_validator
 
-from app.models.responses import UploadResponse
+from app.models.responses import (
+    CategoryScore,
+    EducationItem,
+    ExperienceItem,
+    UploadResponse,
+)
 
 MAX_FILES_PER_UPLOAD = 10
 MAX_FILE_NAME_LENGTH = 200
@@ -36,3 +41,24 @@ class JobUploadItem(UploadResponse):
 
 class JobUploadResponse(BaseModel):
     uploads: list[JobUploadItem]
+
+
+class CandidateCreate(BaseModel):
+    s3_key: str = Field(min_length=1, max_length=1024)
+
+
+class Candidate(BaseModel):
+    job_id: str
+    candidate_id: str
+    file_name: str
+    s3_key: str
+    status: str
+    created_at: str
+    candidate_name: str | None = None
+    candidate_email: str | None = None
+    overall_score: int
+    categories: list[CategoryScore]
+    skills: list[str]
+    experience: list[ExperienceItem]
+    education: list[EducationItem]
+    suggestions: list[str]

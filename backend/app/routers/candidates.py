@@ -3,14 +3,29 @@ from fastapi import APIRouter, Depends, HTTPException, status
 
 from app.auth import ADMIN, RECRUITER, require_role
 from app.config import get_settings
-from app.models.candidates import JobUploadItem, JobUploadRequest, JobUploadResponse
-from app.services import jobs_service, s3_service
+from app.models.candidates import (
+    Candidate,
+    CandidateCreate,
+    JobUploadItem,
+    JobUploadRequest,
+    JobUploadResponse,
+)
+from app.routers.analyze import _BEDROCK_STATUS, _bedrock_http_error
+from app.services import candidates_service, jobs_service, s3_service
 from app.services.auth_service import CurrentUser
+from app.services.bedrock_service import BedrockError
 
 router = APIRouter(prefix="/jobs", tags=["candidates"])
 logger = structlog.get_logger(__name__)
 
 _staff = require_role(ADMIN, RECRUITER)
+
+
+def _job_or_404(user: CurrentUser, job_id: str) -> dict:
+    job = jobs_service.get_job(user, job_id)
+    if job is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Job not found")
+    return job
 
 
 @router.post("/{job_id}/upload", response_model=JobUploadResponse)
@@ -22,9 +37,7 @@ def get_job_upload_urls(
     Keys are `uploads/{owner_id}/{job_id}/{uuid}/{file}`. The owner is the job's owner, so an
     admin's uploads use the same prefix as the recruiter's.
     """
-    job = jobs_service.get_job(user, job_id)
-    if job is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Job not found")
+    job = _job_or_404(user, job_id)
 
     prefix = f"uploads/{job['owner_id']}/{job['job_id']}"
     expires_in = get_settings().s3_presigned_url_expiry
@@ -43,3 +56,34 @@ def get_job_upload_urls(
 
     logger.info("job_upload_urls_issued", job_id=job_id, count=len(uploads))
     return JobUploadResponse(uploads=uploads)
+
+
+@router.post("/{job_id}/candidates", response_model=Candidate)
+def add_candidate(job_id: str, body: CandidateCreate, user: CurrentUser = Depends(_staff)) -> dict:
+    """Analyse one uploaded resume against the job and store the candidate.
+
+    The file must be one this job's upload URLs produced. Sending the same key again returns
+    the stored candidate. Nothing is written to the old results table.
+    """
+    job = _job_or_404(user, job_id)
+
+    prefix = f"uploads/{job['owner_id']}/{job['job_id']}/"
+    if not body.s3_key.startswith(prefix) or ".." in body.s3_key.split("/"):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="File does not belong to this job")
+
+    existing = candidates_service.get_candidate(job_id, candidates_service.candidate_id_for(body.s3_key))
+    if existing is not None:
+        return existing
+
+    if not s3_service.object_exists(body.s3_key):
+        raise HTTPException(status_code=404, detail="Resume not found in storage. Please re-upload.")
+
+    try:
+        return candidates_service.analyze_candidate(job, body.s3_key)
+    except BedrockError as e:
+        if e.code not in _BEDROCK_STATUS:
+            logger.error("candidate_bedrock_unexpected", job_id=job_id, code=e.code)
+        raise _bedrock_http_error(e) from e
+    except RuntimeError as e:
+        logger.error("candidate_analysis_failed", job_id=job_id, error=str(e))
+        raise HTTPException(status_code=422, detail=str(e))

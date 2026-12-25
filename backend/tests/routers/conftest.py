@@ -52,6 +52,25 @@ def make_headers(monkeypatch):
 
 
 @pytest.fixture
+def candidates_table(jobs_table, monkeypatch):
+    monkeypatch.setenv("DYNAMODB_CANDIDATES_TABLE", "test-candidates")
+    table = boto3.resource("dynamodb", region_name="us-east-1").create_table(
+        TableName="test-candidates",
+        KeySchema=[
+            {"AttributeName": "job_id", "KeyType": "HASH"},
+            {"AttributeName": "candidate_id", "KeyType": "RANGE"},
+        ],
+        AttributeDefinitions=[
+            {"AttributeName": "job_id", "AttributeType": "S"},
+            {"AttributeName": "candidate_id", "AttributeType": "S"},
+        ],
+        BillingMode="PAY_PER_REQUEST",
+    )
+    table.wait_until_exists()
+    yield table
+
+
+@pytest.fixture
 def jobs_table(monkeypatch):
     monkeypatch.setenv("DYNAMODB_JOBS_TABLE", "test-jobs")
     with mock_aws():

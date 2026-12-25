@@ -1,0 +1,66 @@
+import uuid
+from datetime import UTC, datetime
+
+import structlog
+from botocore.exceptions import ClientError  # type: ignore[import-untyped]
+
+from app.config import get_settings
+from app.services import analysis_service
+from app.services.dynamodb_service import _get_table
+
+logger = structlog.get_logger(__name__)
+
+STATUS_DONE = "done"
+
+
+def _table():
+    return _get_table(get_settings().dynamodb_candidates_table)
+
+
+def candidate_id_for(s3_key: str) -> str:
+    """One candidate per uploaded file: the id comes from the key, so a repeat call finds the row."""
+    return str(uuid.uuid5(uuid.NAMESPACE_URL, s3_key))
+
+
+def get_candidate(job_id: str, candidate_id: str) -> dict | None:
+    return _table().get_item(Key={"job_id": job_id, "candidate_id": candidate_id}).get("Item")
+
+
+def analyze_candidate(job: dict, s3_key: str) -> dict:
+    """Analyse an uploaded resume against the job and store the candidate.
+
+    The caller has checked that `s3_key` belongs to this job. Calling again with the same key
+    returns the stored candidate without another Bedrock call.
+    """
+    job_id = job["job_id"]
+    candidate_id = candidate_id_for(s3_key)
+
+    existing = get_candidate(job_id, candidate_id)
+    if existing is not None:
+        logger.info("candidate_exists", job_id=job_id, candidate_id=candidate_id)
+        return existing
+
+    analysis = analysis_service.analyze_file(s3_key, job["description"])
+    item = {
+        "job_id": job_id,
+        "candidate_id": candidate_id,
+        "owner_id": job["owner_id"],
+        "s3_key": s3_key,
+        "file_name": s3_key.split("/")[-1],
+        "status": STATUS_DONE,
+        "created_at": datetime.now(UTC).isoformat(),
+        **analysis,
+    }
+    try:
+        _table().put_item(Item=item, ConditionExpression="attribute_not_exists(candidate_id)")
+    except ClientError as e:
+        if e.response.get("Error", {}).get("Code") != "ConditionalCheckFailedException":
+            raise
+        # A parallel request for the same file stored its row first: keep that one
+        stored = get_candidate(job_id, candidate_id)
+        if stored is not None:
+            return stored
+        raise
+
+    logger.info("candidate_saved", job_id=job_id, candidate_id=candidate_id, score=item["overall_score"])
+    return item
