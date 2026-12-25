@@ -1,8 +1,10 @@
 import threading
 import time
 from collections.abc import Callable
+from dataclasses import dataclass
 
 import httpx
+import jwt
 import structlog
 
 logger = structlog.get_logger(__name__)
@@ -13,6 +15,20 @@ JWKS_TIMEOUT_SECONDS = 5.0
 
 class JwksError(Exception):
     """The signing keys could not be fetched or the key id is unknown."""
+
+
+class UnknownKeyError(JwksError):
+    """The pool has no signing key with this key id (a bad or forged token)."""
+
+
+class AuthError(Exception):
+    """The token is missing, malformed, expired, or not meant for this app."""
+
+
+@dataclass(frozen=True)
+class CurrentUser:
+    sub: str
+    groups: tuple[str, ...]
 
 
 def jwks_url(region: str, user_pool_id: str) -> str:
@@ -49,7 +65,7 @@ class JwksCache:
                 self._refresh()
                 key = self._keys.get(kid)
             if key is None:
-                raise JwksError("Unknown signing key id")
+                raise UnknownKeyError("Unknown signing key id")
             return key
 
     def _is_stale(self) -> bool:
@@ -66,3 +82,43 @@ class JwksCache:
         self._keys = keys
         self._fetched_at = self._clock()
         logger.info("jwks_refreshed", key_count=len(keys))
+
+
+def issuer_url(region: str, user_pool_id: str) -> str:
+    return f"https://cognito-idp.{region}.amazonaws.com/{user_pool_id}"
+
+
+def verify_token(token: str, *, keys: JwksCache, issuer: str, client_id: str) -> CurrentUser:
+    """Check a Cognito access token and return who it belongs to.
+
+    Checks the signature (RS256 only), issuer, expiry, token_use ("access") and
+    the app client id. Raises AuthError for any failure. JwksError (keys could
+    not be fetched) is not turned into AuthError: that is a server problem.
+    """
+    try:
+        header = jwt.get_unverified_header(token)
+        kid = header.get("kid")
+        if header.get("alg") != "RS256" or not isinstance(kid, str):
+            raise AuthError("Unsupported token header")
+        signing_key = jwt.PyJWK(keys.get_key(kid)).key
+        claims = jwt.decode(
+            token,
+            signing_key,
+            algorithms=["RS256"],
+            issuer=issuer,
+            options={"require": ["exp", "iss", "sub"], "verify_aud": False},
+        )
+    except jwt.PyJWTError as exc:
+        raise AuthError("Invalid token") from exc
+    except UnknownKeyError as exc:
+        raise AuthError("Invalid token") from exc
+
+    if claims.get("token_use") != "access":
+        raise AuthError("Not an access token")
+    if claims.get("client_id") != client_id:
+        raise AuthError("Token was issued for another app client")
+
+    groups = claims.get("cognito:groups") or []
+    if not isinstance(groups, list) or not all(isinstance(g, str) for g in groups):
+        raise AuthError("Invalid groups claim")
+    return CurrentUser(sub=claims["sub"], groups=tuple(groups))
