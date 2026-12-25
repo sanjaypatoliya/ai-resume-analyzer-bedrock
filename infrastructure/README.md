@@ -129,7 +129,7 @@ infrastructure/
 ├── tests/                    # CDK tests (run with `make test-infra`)
 ├── resume-analyzer-bedrock-1.json  # IAM policy for the deploy user (part 1)
 ├── resume-analyzer-bedrock-2.json  # IAM policy for the deploy user (part 2)
-└── resume-analyzer-bedrock-3.json  # IAM policy for the deploy user (Bedrock)
+└── resume-analyzer-bedrock-3.json  # IAM policy for the deploy user (Bedrock, Cognito, DynamoDB backups)
 ```
 
 ---
@@ -223,9 +223,9 @@ cdk destroy --all -c env=bedrock
 The `resume-analyzer-bedrock` IAM user needs the policies in:
 - `resume-analyzer-bedrock-1.json` — S3, Textract, DynamoDB, CloudFormation, ECR, SSM, STS (assume the `cdk-*` roles)
 - `resume-analyzer-bedrock-2.json` — ECS, EC2, ELB, IAM, CloudFront, CloudWatch Logs
-- `resume-analyzer-bedrock-3.json` — Bedrock: invoke on the inference profile and its routed models, plus read-only inspect actions
+- `resume-analyzer-bedrock-3.json` — Bedrock: invoke on the inference profile and its routed models, plus read-only inspect actions. Cognito: create, update and delete the user pool, app client and groups (`CognitoDeploy`), and the three calls to make the first admin (`CognitoFirstAdmin`, drop it if another user does that). DynamoDB point-in-time recovery calls (`DynamoDBBackups`)
 
-> **These sample files are out of date.** They do not cover Cognito (the Auth stack) or the jobs and candidates tables, so a deploy with them will fail on the Auth and Database stacks. Add those permissions to the deploy user by hand before deploying.
+> The Cognito actions are on `*` because pool creation cannot be limited to one resource. Tighten them to the pool ARN once the pool exists if you want a stricter policy. These files are samples, so check them against your own account rules before attaching.
 
 Create each file as a managed policy (AWS Console → IAM → Policies → Create policy → JSON; a managed policy is limited to 6,144 characters, which is why the permissions are split) and attach all three to the user (IAM → Users → Add permissions → Attach policies directly).
 

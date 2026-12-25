@@ -156,7 +156,7 @@ pip install -r requirements.txt
 cd ..
 ```
 
-The deploying AWS user needs permission for Cognito and the jobs and candidates tables. The sample policy files in `infrastructure/` do not include them yet, so add them first.
+The deploying AWS user needs the three sample policies in `infrastructure/` (`resume-analyzer-bedrock-1.json` to `-3.json`; see [infrastructure/README.md](infrastructure/README.md)). They cover Cognito, the jobs and candidates tables and the DynamoDB backup calls. Check them against your own account rules before attaching.
 
 Then start Docker (CDK builds the backend image) and follow this order:
 

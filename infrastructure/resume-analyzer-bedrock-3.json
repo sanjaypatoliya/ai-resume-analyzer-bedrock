@@ -24,6 +24,52 @@
                 "bedrock:ListFoundationModels"
             ],
             "Resource": "*"
+        },
+        {
+            "Sid": "DynamoDBBackups",
+            "Effect": "Allow",
+            "Action": [
+                "dynamodb:DescribeContinuousBackups",
+                "dynamodb:UpdateContinuousBackups"
+            ],
+            "Resource": "*"
+        },
+        {
+            "Sid": "CognitoDeploy",
+            "Effect": "Allow",
+            "Action": [
+                "cognito-idp:CreateUserPool",
+                "cognito-idp:DescribeUserPool",
+                "cognito-idp:UpdateUserPool",
+                "cognito-idp:DeleteUserPool",
+                "cognito-idp:CreateUserPoolClient",
+                "cognito-idp:DescribeUserPoolClient",
+                "cognito-idp:UpdateUserPoolClient",
+                "cognito-idp:DeleteUserPoolClient",
+                "cognito-idp:CreateGroup",
+                "cognito-idp:GetGroup",
+                "cognito-idp:UpdateGroup",
+                "cognito-idp:DeleteGroup",
+                "cognito-idp:SetUserPoolMfaConfig",
+                "cognito-idp:GetUserPoolMfaConfig",
+                "cognito-idp:TagResource",
+                "cognito-idp:UntagResource",
+                "cognito-idp:ListTagsForResource",
+                "cognito-idp:ListUserPools",
+                "cognito-idp:ListUserPoolClients",
+                "cognito-idp:ListGroups"
+            ],
+            "Resource": "*"
+        },
+        {
+            "Sid": "CognitoFirstAdmin",
+            "Effect": "Allow",
+            "Action": [
+                "cognito-idp:AdminCreateUser",
+                "cognito-idp:AdminAddUserToGroup",
+                "cognito-idp:AdminGetUser"
+            ],
+            "Resource": "*"
         }
     ]
 }
