@@ -1,5 +1,6 @@
 import { createContext, useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { confirmSignIn, fetchAuthSession, signIn as amplifySignIn, signOut as amplifySignOut } from "aws-amplify/auth";
+import { setUnauthorizedHandler } from "../api/client";
 import { readAuthSettings } from "./config";
 import { authErrorMessage } from "./errors";
 
@@ -100,6 +101,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setUser(null);
       setStatus("signedOut");
     }
+  }, []);
+
+  // A 401 from the API means the session is no good: sign out, the routes send us to /login
+  useEffect(() => {
+    setUnauthorizedHandler(() => {
+      void amplifySignOut().catch(() => {});
+      setUser(null);
+      setStatus("signedOut");
+    });
+    return () => setUnauthorizedHandler(null);
   }, []);
 
   const value = useMemo(

@@ -234,3 +234,29 @@ describe("useAuth", () => {
     spy.mockRestore();
   });
 });
+
+describe("expired session", () => {
+  it("signs out when the API answers 401", async () => {
+    vi.mocked(fetchAuthSession).mockResolvedValue(session(["admin"]));
+    vi.mocked(signOut).mockResolvedValue(undefined as never);
+    await renderProvider();
+    expect(status()).toBe("signedIn");
+
+    const { default: apiClient } = await import("../../api/client");
+    apiClient.defaults.adapter = (config) =>
+      Promise.reject(
+        Object.assign(new Error("401"), {
+          isAxiosError: true,
+          config,
+          response: { status: 401, data: {}, headers: {}, statusText: "", config },
+        }),
+      );
+    vi.mocked(readAuthSettings).mockReturnValue(null); // skip token lookup
+    await act(async () => {
+      await apiClient.get("/jobs").catch(() => {});
+    });
+
+    await waitFor(() => expect(status()).toBe("signedOut"));
+    expect(signOut).toHaveBeenCalled();
+  });
+});
