@@ -84,7 +84,7 @@ All tables are PAY_PER_REQUEST (no capacity planning).
 - CloudFront distribution with OAC (Origin Access Control)
 - `/api/v1/*` behaviour proxies to ALB (fixes mixed content, single HTTPS endpoint)
 - CloudFront read timeout: 60s
-- SPA routing: 404/403 → `index.html`
+- SPA routing: a CloudFront Function on the S3 behaviour sends page paths without a file extension (`/jobs/123`, `/admin/users`) to `/index.html`. There are **no custom error responses**, because CloudFront applies those to the API behaviour as well and would turn the API's real 403 and 404 answers into a 200 page
 - Automatic cache invalidation on deploy
 
 ### AuthStack
@@ -222,7 +222,7 @@ cdk destroy --all -c env=bedrock
 
 The `resume-analyzer-bedrock` IAM user needs the policies in:
 - `resume-analyzer-bedrock-1.json` — S3, Textract, DynamoDB, CloudFormation, ECR, SSM, STS (assume the `cdk-*` roles)
-- `resume-analyzer-bedrock-2.json` — ECS, EC2, ELB, IAM, CloudFront, CloudWatch Logs
+- `resume-analyzer-bedrock-2.json` — ECS, EC2, ELB, IAM, CloudFront (distribution, origin access control, invalidation and the SPA rewrite function), CloudWatch Logs
 - `resume-analyzer-bedrock-3.json` — Bedrock: invoke on the inference profile and its routed models, plus read-only inspect actions. Cognito: create, update and delete the user pool, app client and groups (`CognitoDeploy`), and the three calls to make the first admin (`CognitoFirstAdmin`, drop it if another user does that). DynamoDB point-in-time recovery calls (`DynamoDBBackups`)
 
 > The Cognito actions are on `*` because pool creation cannot be limited to one resource. Tighten them to the pool ARN once the pool exists if you want a stricter policy. These files are samples, so check them against your own account rules before attaching.
