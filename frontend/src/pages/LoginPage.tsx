@@ -1,0 +1,109 @@
+import { useState, type FormEvent } from "react";
+import { Navigate, useLocation } from "react-router-dom";
+import { useAuth } from "../auth/useAuth";
+
+const MIN_PASSWORD = 12;
+
+/** Same rules as the user pool: at least 12 characters, upper and lower case, a number and a symbol. */
+export function passwordProblem(password: string): string | null {
+  if (password.length < MIN_PASSWORD) return `Use at least ${MIN_PASSWORD} characters.`;
+  if (!/[a-z]/.test(password)) return "Add a lower case letter.";
+  if (!/[A-Z]/.test(password)) return "Add an upper case letter.";
+  if (!/\d/.test(password)) return "Add a number.";
+  if (!/[^A-Za-z0-9]/.test(password)) return "Add a symbol.";
+  return null;
+}
+
+export function LoginPage() {
+  const { status, configured, user, signIn, completeNewPassword, signOut } = useAuth();
+  const location = useLocation();
+  const from = (location.state as { from?: { pathname?: string } } | null)?.from?.pathname ?? "/";
+
+  const [step, setStep] = useState<"credentials" | "new_password">("credentials");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirm, setConfirm] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  if (status === "signedIn" && user?.role) return <Navigate to={from} replace />;
+
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    setError(null);
+    setBusy(true);
+    try {
+      if (step === "credentials") {
+        if ((await signIn(email, password)) === "new_password") setStep("new_password");
+      } else {
+        const problem = passwordProblem(newPassword);
+        if (problem) return setError(problem);
+        if (newPassword !== confirm) return setError("The two passwords do not match.");
+        await completeNewPassword(newPassword);
+      }
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not sign in. Try again.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const input = "w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-200";
+
+  return (
+    <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-slate-50 to-blue-50 px-4">
+      <div className="w-full max-w-sm bg-white rounded-2xl shadow-sm border border-gray-100 p-8 space-y-6">
+        <h1 className="text-2xl font-bold text-gray-900 text-center">Resume Analyzer</h1>
+
+        {!configured ? (
+          <p role="alert" className="text-sm text-red-600">
+            Sign-in is not set up. Set VITE_COGNITO_USER_POOL_ID and VITE_COGNITO_CLIENT_ID and rebuild the app.
+          </p>
+        ) : status === "signedIn" && user && !user.role ? (
+          <div className="space-y-4 text-center">
+            <p role="alert" className="text-sm text-gray-600">
+              {user.email} has no role yet. Ask an administrator to add you to a group.
+            </p>
+            <button onClick={() => void signOut()} className="px-4 py-2 text-sm text-blue-600 border border-blue-200 rounded-lg hover:bg-blue-50">
+              Sign out
+            </button>
+          </div>
+        ) : (
+          <form onSubmit={submit} className="space-y-4">
+            {step === "credentials" ? (
+              <>
+                <div>
+                  <label htmlFor="email" className="block text-sm font-medium text-gray-700 mb-1">Email</label>
+                  <input id="email" type="email" autoComplete="username" required value={email} onChange={(e) => setEmail(e.target.value)} className={input} />
+                </div>
+                <div>
+                  <label htmlFor="password" className="block text-sm font-medium text-gray-700 mb-1">Password</label>
+                  <input id="password" type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} className={input} />
+                </div>
+              </>
+            ) : (
+              <>
+                <p className="text-sm text-gray-600">
+                  Choose a new password: at least 12 characters with upper and lower case letters, a number and a symbol.
+                </p>
+                <div>
+                  <label htmlFor="new-password" className="block text-sm font-medium text-gray-700 mb-1">New password</label>
+                  <input id="new-password" type="password" autoComplete="new-password" required value={newPassword} onChange={(e) => setNewPassword(e.target.value)} className={input} />
+                </div>
+                <div>
+                  <label htmlFor="confirm-password" className="block text-sm font-medium text-gray-700 mb-1">Repeat new password</label>
+                  <input id="confirm-password" type="password" autoComplete="new-password" required value={confirm} onChange={(e) => setConfirm(e.target.value)} className={input} />
+                </div>
+              </>
+            )}
+            {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
+            <button type="submit" disabled={busy} className="w-full py-2 bg-blue-600 text-white text-sm font-semibold rounded-lg hover:bg-blue-700 disabled:opacity-50">
+              {busy ? "Please wait…" : step === "credentials" ? "Sign in" : "Set password and sign in"}
+            </button>
+          </form>
+        )}
+      </div>
+    </div>
+  );
+}
