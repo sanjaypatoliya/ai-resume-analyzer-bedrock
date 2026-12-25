@@ -1,4 +1,4 @@
-import { Navigate, Outlet, useLocation } from "react-router-dom";
+import { Link, Navigate, Outlet, useLocation } from "react-router-dom";
 import { useAuth } from "./useAuth";
 
 /** Layout for every page that needs a signed-in user with a role. */
@@ -31,6 +31,11 @@ export function ProtectedRoute() {
   return (
     <>
       <header className="flex items-center justify-end gap-3 px-4 py-2 text-sm text-gray-600 border-b border-gray-100 bg-white">
+        {user.role === "admin" && (
+          <Link to="/admin/users" className="text-blue-700 hover:underline">
+            Users
+          </Link>
+        )}
         <span>{user.email}</span>
         <span className="px-2 py-0.5 rounded-full bg-blue-100 text-blue-700 text-xs font-medium">{user.role}</span>
         <button onClick={() => void signOut()} className="px-3 py-1 text-blue-600 border border-blue-200 rounded-lg hover:bg-blue-50">
@@ -40,4 +45,10 @@ export function ProtectedRoute() {
       <Outlet />
     </>
   );
+}
+
+/** Inside ProtectedRoute: only admins get through; everyone else goes back to the jobs page. */
+export function AdminRoute() {
+  const { user } = useAuth();
+  return user?.role === "admin" ? <Outlet /> : <Navigate to="/" replace />;
 }

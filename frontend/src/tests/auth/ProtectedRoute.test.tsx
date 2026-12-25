@@ -2,7 +2,7 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { ProtectedRoute } from "../../auth/ProtectedRoute";
+import { AdminRoute, ProtectedRoute } from "../../auth/ProtectedRoute";
 import { useAuth } from "../../auth/useAuth";
 
 vi.mock("../../auth/useAuth", () => ({ useAuth: vi.fn() }));
@@ -24,7 +24,11 @@ function renderAt(path: string) {
       <Routes>
         <Route path="/login" element={<LoginSpy />} />
         <Route element={<ProtectedRoute />}>
+          <Route path="/" element={<p>home page</p>} />
           <Route path="/jobs" element={<p>jobs page</p>} />
+          <Route element={<AdminRoute />}>
+            <Route path="/admin/users" element={<p>users page</p>} />
+          </Route>
         </Route>
       </Routes>
     </MemoryRouter>,
@@ -70,5 +74,20 @@ describe("ProtectedRoute", () => {
     expect(screen.queryByText("jobs page")).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Sign out" }));
     expect(signOut).toHaveBeenCalledOnce();
+  });
+
+  it("shows the Users link and page to an admin only", () => {
+    setAuth({ status: "signedIn", user: { email: "root@example.com", groups: ["admin"], role: "admin" } });
+    renderAt("/admin/users");
+    expect(screen.getByText("users page")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Users" })).toHaveAttribute("href", "/admin/users");
+  });
+
+  it("sends a recruiter away from the Users page and shows no link", () => {
+    setAuth({ status: "signedIn", user: { email: "ann@example.com", groups: ["recruiter"], role: "recruiter" } });
+    renderAt("/admin/users");
+    expect(screen.queryByText("users page")).not.toBeInTheDocument();
+    expect(screen.getByText("home page")).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Users" })).not.toBeInTheDocument();
   });
 });

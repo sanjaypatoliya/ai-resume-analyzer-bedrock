@@ -54,3 +54,13 @@ export interface JobUploadItem {
   s3_key: string;
   expires_in: number;
 }
+
+export interface UserDataCounts {
+  files: number;
+  candidates: number;
+  jobs: number;
+}
+
+export interface JobsReassigned {
+  jobs: number;
+}
