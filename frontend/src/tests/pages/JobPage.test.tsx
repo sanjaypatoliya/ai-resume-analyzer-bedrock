@@ -166,6 +166,25 @@ describe("ranked candidates", () => {
     expect(screen.getByLabelText("Score 41")).toHaveClass("bg-rose-100");
   });
 
+  it("shows each category as a bar coloured by band, with the number kept as text", async () => {
+    const c = candidate("a", "Asha", 90);
+    c.categories = [
+      { name: "Skills Match", score: 90, rationale: "Strong Python" },
+      { name: "Keywords", score: 65, rationale: "Some gaps" },
+      { name: "Education", score: 40, rationale: "Not related" },
+    ];
+    candidates = [c];
+    renderPage();
+    await screen.findByText("Asha");
+    await userEvent.click(screen.getByRole("button", { name: "Show details" }));
+    const bar = (name: string) => screen.getByRole("progressbar", { name: `${name} score` });
+    expect(bar("Skills Match")).toHaveAttribute("aria-valuenow", "90");
+    expect(bar("Skills Match").firstElementChild).toHaveClass("bg-emerald-500");
+    expect(bar("Keywords").firstElementChild).toHaveClass("bg-amber-500");
+    expect(bar("Education").firstElementChild).toHaveClass("bg-rose-500");
+    expect(screen.getByText("Some gaps")).toBeInTheDocument();
+  });
+
   it("says when the resume had no name or email", async () => {
     candidates = [candidate("a", null, 60)];
     renderPage();
@@ -182,8 +201,10 @@ describe("ranked candidates", () => {
     await userEvent.click(screen.getByRole("button", { name: "Show details" }));
     expect(screen.getByText(/Strong Python/)).toBeInTheDocument();
     expect(screen.getByText("AWS")).toBeInTheDocument();
-    expect(screen.getByText(/Dev, Acme/)).toBeInTheDocument();
-    expect(screen.getByText(/BS CS, Uni/)).toBeInTheDocument();
+    expect(screen.getByText("Dev")).toBeInTheDocument();
+    expect(screen.getByText("Acme · 2021-2024")).toBeInTheDocument();
+    expect(screen.getByText("BS CS")).toBeInTheDocument();
+    expect(screen.getByText("Uni · 2020")).toBeInTheDocument();
     expect(screen.queryByText("Suggestions")).not.toBeInTheDocument();
 
     await userEvent.click(screen.getByRole("button", { name: "Hide details" }));

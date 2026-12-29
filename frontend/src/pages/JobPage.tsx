@@ -44,48 +44,76 @@ function UploadQueue({
   );
 }
 
+function scoreBar(score: number): string {
+  if (score >= 80) return "bg-emerald-500";
+  if (score >= 60) return "bg-amber-500";
+  return "bg-rose-500";
+}
+
+const SECTION_TITLE = "text-xs font-semibold uppercase tracking-wide text-stone-500";
+
 function CandidateDetails({ candidate }: { candidate: Candidate }) {
   return (
-    <div className="mt-3 space-y-3 text-sm text-stone-700">
-      <div>
-        <h4 className="font-medium text-stone-900">Scores</h4>
-        <ul className="mt-1 space-y-1">
+    <div className="mt-4 space-y-6 border-t border-stone-100 pt-4 text-sm text-stone-700">
+      <section>
+        <h4 className={SECTION_TITLE}>Scores</h4>
+        <ul className="mt-3 space-y-4">
           {candidate.categories.map((category) => (
             <li key={category.name}>
-              <span className="font-medium">{category.name}: {category.score}</span> — {category.rationale}
+              <div className="flex items-baseline justify-between">
+                <span className="font-medium text-stone-900">{category.name}</span>
+                <span className="font-semibold text-stone-900">{category.score}</span>
+              </div>
+              <div
+                role="progressbar"
+                aria-label={`${category.name} score`}
+                aria-valuenow={category.score}
+                aria-valuemin={0}
+                aria-valuemax={100}
+                className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-stone-100"
+              >
+                <div className={`h-full rounded-full ${scoreBar(category.score)}`} style={{ width: `${Math.min(100, Math.max(0, category.score))}%` }} />
+              </div>
+              <p className="mt-1 text-stone-600">{category.rationale}</p>
             </li>
           ))}
         </ul>
-      </div>
+      </section>
       {candidate.skills.length > 0 && (
-        <div>
-          <h4 className="font-medium text-stone-900">Skills</h4>
-          <p className="mt-1 flex flex-wrap gap-1">
+        <section>
+          <h4 className={SECTION_TITLE}>Skills</h4>
+          <ul className="mt-3 flex flex-wrap gap-1.5">
             {candidate.skills.map((skill) => (
-              <span key={skill} className="px-2 py-0.5 rounded-full bg-stone-100 text-xs">{skill}</span>
+              <li key={skill} className="rounded-full bg-primary-50 px-2.5 py-0.5 text-xs font-medium text-primary-700">{skill}</li>
             ))}
-          </p>
-        </div>
+          </ul>
+        </section>
       )}
       {candidate.experience.length > 0 && (
-        <div>
-          <h4 className="font-medium text-stone-900">Experience</h4>
-          <ul className="mt-1 space-y-1">
+        <section>
+          <h4 className={SECTION_TITLE}>Experience</h4>
+          <ul className="mt-3 space-y-3 border-l-2 border-stone-100 pl-4">
             {candidate.experience.map((item, index) => (
-              <li key={index}>{item.title}, {item.company} ({item.duration})</li>
+              <li key={index}>
+                <p className="font-medium text-stone-900">{item.title}</p>
+                <p className="text-stone-500">{item.company} · {item.duration}</p>
+              </li>
             ))}
           </ul>
-        </div>
+        </section>
       )}
       {candidate.education.length > 0 && (
-        <div>
-          <h4 className="font-medium text-stone-900">Education</h4>
-          <ul className="mt-1 space-y-1">
+        <section>
+          <h4 className={SECTION_TITLE}>Education</h4>
+          <ul className="mt-3 space-y-3 border-l-2 border-stone-100 pl-4">
             {candidate.education.map((item, index) => (
-              <li key={index}>{item.degree}, {item.institution} ({item.year})</li>
+              <li key={index}>
+                <p className="font-medium text-stone-900">{item.degree}</p>
+                <p className="text-stone-500">{item.institution} · {item.year}</p>
+              </li>
             ))}
           </ul>
-        </div>
+        </section>
       )}
     </div>
   );
