@@ -191,6 +191,8 @@ Put the outputs `UserPoolId` and `UserPoolClientId` in `frontend/.env` as `VITE_
 make deploy
 ```
 
+If only the frontend changed, `make deploy-frontend` runs the frontend tests and build, then deploys just the Frontend stack (`--exclusively`, so no other stack is touched).
+
 **Manually:**
 ```bash
 cd frontend && npm run build

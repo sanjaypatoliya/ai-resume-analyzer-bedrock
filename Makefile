@@ -3,7 +3,7 @@ SHELL := /bin/bash
 # CDK env name (`-c env=...`). Stack and resource names include it. Override with `make deploy DEPLOY_ENV=dev`.
 DEPLOY_ENV ?= bedrock
 
-.PHONY: test-backend test-frontend test-infra test build deploy destroy create-admin
+.PHONY: test-backend test-frontend test-infra test build deploy deploy-frontend destroy create-admin
 
 test-backend:
 	@echo "Running backend tests..."
@@ -31,6 +31,12 @@ deploy: test build
 	@echo "All tests passed. Deploying..."
 	@cd infrastructure && source .venv/bin/activate && cdk deploy --all -c env=$(DEPLOY_ENV)
 	@echo "Deployment complete."
+
+# Frontend-only change: test and build the frontend, then deploy just the Frontend stack.
+deploy-frontend: test-frontend build
+	@echo "Deploying the Frontend stack only..."
+	@cd infrastructure && source .venv/bin/activate && cdk deploy ResumeParser-Frontend-$(DEPLOY_ENV) --exclusively -c env=$(DEPLOY_ENV)
+	@echo "Frontend deployment complete."
 
 destroy:
 	@echo "Destroying all AWS stacks..."

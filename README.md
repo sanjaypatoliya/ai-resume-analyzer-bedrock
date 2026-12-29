@@ -190,6 +190,7 @@ Then start Docker (CDK builds the backend image) and follow this order:
 | `make test-frontend` | Run frontend tests only |
 | `make build` | Build frontend for production |
 | `make deploy` | Test → Build → Deploy to AWS (env `bedrock`; override with `DEPLOY_ENV=dev`) |
+| `make deploy-frontend` | Frontend-only change: test and build the frontend, deploy only the Frontend stack (same env rules) |
 | `make destroy` | Destroy all AWS stacks for the same env |
 | `make create-admin ADMIN_EMAIL=you@example.com` | Create the first admin in the deployed Cognito pool |
 
