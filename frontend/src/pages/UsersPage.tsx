@@ -82,12 +82,12 @@ export function UsersPage() {
   return (
     <main className="max-w-2xl mx-auto px-4 py-8 space-y-6">
       <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-semibold text-gray-900">Users</h1>
-        <Link to="/" className="text-sm text-blue-700 hover:underline">
+        <h1 className="text-2xl font-semibold text-stone-900">Users</h1>
+        <Link to="/" className="text-sm text-primary-700 hover:underline">
           Back to jobs
         </Link>
       </div>
-      <p className="text-sm text-gray-600">
+      <p className="text-sm text-stone-600">
         Hand over a user&apos;s jobs, or delete their data. Use the user&apos;s Cognito id (the <code>sub</code>).
       </p>
 
@@ -100,21 +100,21 @@ export function UsersPage() {
           value={userId}
           onChange={(e) => setUserId(e.target.value)}
           placeholder="User id"
-          className="flex-1 px-3 py-2 text-sm border border-gray-300 rounded-lg"
+          className="flex-1 px-3 py-2 text-sm border border-stone-300 rounded-lg"
         />
         <button
           type="submit"
           disabled={!idOk || busy}
-          className="px-4 py-2 text-sm text-white bg-blue-600 rounded-lg disabled:opacity-50"
+          className="px-4 py-2 text-sm text-white bg-primary-600 rounded-lg disabled:opacity-50"
         >
           Check
         </button>
       </form>
-      {id && !idOk && <p className="text-xs text-gray-500">That does not look like a user id (36 characters with dashes).</p>}
+      {id && !idOk && <p className="text-xs text-stone-500">That does not look like a user id (36 characters with dashes).</p>}
 
       {checked && (
-        <section className="bg-white rounded-2xl border border-gray-100 shadow-sm p-6 space-y-5">
-          <p className="text-sm text-gray-800">
+        <section className="bg-white rounded-2xl border border-stone-100 shadow-sm p-6 space-y-5">
+          <p className="text-sm text-stone-800">
             <span className="font-medium">{checked.id}</span> owns {checked.counts.jobs} job
             {checked.counts.jobs === 1 ? "" : "s"}, {checked.counts.candidates} candidate
             {checked.counts.candidates === 1 ? "" : "s"} and {checked.counts.files} file
@@ -123,7 +123,7 @@ export function UsersPage() {
 
           {hasJobs && (
             <form onSubmit={onReassign} className="space-y-2">
-              <label className="block text-sm font-medium text-gray-700" htmlFor="new-owner">
+              <label className="block text-sm font-medium text-stone-700" htmlFor="new-owner">
                 Give the jobs to
               </label>
               <div className="flex gap-2">
@@ -132,17 +132,17 @@ export function UsersPage() {
                   value={newOwner}
                   onChange={(e) => setNewOwner(e.target.value)}
                   placeholder="New owner's user id"
-                  className="flex-1 px-3 py-2 text-sm border border-gray-300 rounded-lg"
+                  className="flex-1 px-3 py-2 text-sm border border-stone-300 rounded-lg"
                 />
                 <button
                   type="submit"
                   disabled={!newOwnerOk || busy}
-                  className="px-4 py-2 text-sm text-white bg-blue-600 rounded-lg disabled:opacity-50"
+                  className="px-4 py-2 text-sm text-white bg-primary-600 rounded-lg disabled:opacity-50"
                 >
                   Reassign
                 </button>
               </div>
-              <p className="text-xs text-gray-500">
+              <p className="text-xs text-stone-500">
                 The id is not looked up. Check it is right: the new owner gets the jobs, candidates and files.
               </p>
             </form>
@@ -157,19 +157,19 @@ export function UsersPage() {
               Delete the jobs instead of reassigning
             </button>
           ) : (
-            <div className="space-y-2 border-t border-gray-100 pt-4">
+            <div className="space-y-2 border-t border-stone-100 pt-4">
               <p className="text-sm text-red-700">
                 This permanently deletes the user&apos;s {hasJobs ? "jobs, " : ""}candidates and resume files. It cannot
                 be undone. The sign-in account stays.
               </p>
-              <label className="block text-xs text-gray-600" htmlFor="confirm-id">
+              <label className="block text-xs text-stone-600" htmlFor="confirm-id">
                 Type the user id to confirm
               </label>
               <input
                 id="confirm-id"
                 value={confirmText}
                 onChange={(e) => setConfirmText(e.target.value)}
-                className="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg"
+                className="w-full px-3 py-2 text-sm border border-stone-300 rounded-lg"
               />
               <button
                 type="button"

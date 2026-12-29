@@ -38,34 +38,34 @@ function JobForm({ initial, onDone }: JobFormProps) {
   }
 
   return (
-    <form onSubmit={submit} className="space-y-3 bg-white rounded-2xl border border-gray-100 shadow-sm p-5">
+    <form onSubmit={submit} className="space-y-3 bg-white rounded-2xl border border-stone-100 shadow-sm p-5">
       <div>
-        <label htmlFor="job-title" className="block text-sm font-medium text-gray-700">Title</label>
+        <label htmlFor="job-title" className="block text-sm font-medium text-stone-700">Title</label>
         <input
           id="job-title"
           value={title}
           maxLength={TITLE_MAX}
           onChange={(e) => setTitle(e.target.value)}
-          className="mt-1 w-full rounded-lg border border-gray-200 px-3 py-2 text-sm"
+          className="mt-1 w-full rounded-lg border border-stone-200 px-3 py-2 text-sm"
         />
       </div>
       <div>
-        <label htmlFor="job-description" className="block text-sm font-medium text-gray-700">Job description</label>
+        <label htmlFor="job-description" className="block text-sm font-medium text-stone-700">Job description</label>
         <textarea
           id="job-description"
           value={description}
           maxLength={DESCRIPTION_MAX}
           rows={8}
           onChange={(e) => setDescription(e.target.value)}
-          className="mt-1 w-full rounded-lg border border-gray-200 px-3 py-2 text-sm"
+          className="mt-1 w-full rounded-lg border border-stone-200 px-3 py-2 text-sm"
         />
       </div>
       {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
       <div className="flex gap-2">
-        <button type="submit" disabled={busy} className="px-4 py-2 text-sm text-white bg-blue-600 rounded-lg hover:bg-blue-700 disabled:opacity-50">
+        <button type="submit" disabled={busy} className="px-4 py-2 text-sm text-white bg-primary-600 rounded-lg hover:bg-primary-700 disabled:opacity-50">
           {busy ? "Saving…" : initial ? "Save changes" : "Create job"}
         </button>
-        <button type="button" onClick={onDone} disabled={busy} className="px-4 py-2 text-sm text-gray-600 border border-gray-200 rounded-lg hover:bg-gray-50">
+        <button type="button" onClick={onDone} disabled={busy} className="px-4 py-2 text-sm text-stone-600 border border-stone-200 rounded-lg hover:bg-stone-50">
           Cancel
         </button>
       </div>
@@ -89,29 +89,29 @@ function JobRow({ job, onEdit }: { job: Job; onEdit: () => void }) {
   }
 
   return (
-    <li className="bg-white rounded-2xl border border-gray-100 shadow-sm p-5 space-y-2">
+    <li className="bg-white rounded-2xl border border-stone-100 shadow-sm p-5 space-y-2">
       <div className="flex items-start justify-between gap-4">
         <div className="min-w-0">
-          <Link to={`/jobs/${job.job_id}`} className="font-medium text-blue-700 hover:underline">
+          <Link to={`/jobs/${job.job_id}`} className="font-medium text-primary-700 hover:underline">
             {job.title}
           </Link>
-          <p className="mt-1 text-sm text-gray-600 line-clamp-2 whitespace-pre-line">{job.description}</p>
-          <p className="mt-1 text-xs text-gray-400">Created {new Date(job.created_at).toLocaleDateString()}</p>
+          <p className="mt-1 text-sm text-stone-600 line-clamp-2 whitespace-pre-line">{job.description}</p>
+          <p className="mt-1 text-xs text-stone-400">Created {new Date(job.created_at).toLocaleDateString()}</p>
         </div>
         <div className="flex shrink-0 items-center gap-2 text-sm">
           {confirming ? (
             <>
-              <span className="text-gray-600">Delete this job and its candidates?</span>
+              <span className="text-stone-600">Delete this job and its candidates?</span>
               <button onClick={() => void confirmDelete()} disabled={remove.isPending} className="px-3 py-1 text-white bg-red-600 rounded-lg hover:bg-red-700 disabled:opacity-50">
                 Yes, delete
               </button>
-              <button onClick={() => setConfirming(false)} className="px-3 py-1 text-gray-600 border border-gray-200 rounded-lg">
+              <button onClick={() => setConfirming(false)} className="px-3 py-1 text-stone-600 border border-stone-200 rounded-lg">
                 No
               </button>
             </>
           ) : (
             <>
-              <button onClick={onEdit} className="px-3 py-1 text-blue-600 border border-blue-200 rounded-lg hover:bg-blue-50">
+              <button onClick={onEdit} className="px-3 py-1 text-primary-600 border border-primary-200 rounded-lg hover:bg-primary-50">
                 Edit
               </button>
               <button onClick={() => setConfirming(true)} className="px-3 py-1 text-red-600 border border-red-200 rounded-lg hover:bg-red-50">
@@ -134,9 +134,9 @@ export function JobsPage() {
   return (
     <main className="mx-auto max-w-4xl p-6 space-y-4">
       <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-semibold text-gray-900">Jobs</h1>
+        <h1 className="text-2xl font-semibold text-stone-900">Jobs</h1>
         {!creating && (
-          <button onClick={() => { setCreating(true); setEditingId(null); }} className="px-4 py-2 text-sm text-white bg-blue-600 rounded-lg hover:bg-blue-700">
+          <button onClick={() => { setCreating(true); setEditingId(null); }} className="px-4 py-2 text-sm text-white bg-primary-600 rounded-lg hover:bg-primary-700">
             New job
           </button>
         )}
@@ -144,7 +144,7 @@ export function JobsPage() {
 
       {creating && <JobForm onDone={() => setCreating(false)} />}
 
-      {isLoading && <p className="text-gray-500">Loading jobs…</p>}
+      {isLoading && <p className="text-stone-500">Loading jobs…</p>}
       {isError && (
         <div role="alert" className="text-sm text-red-600">
           {apiErrorMessage(error, "Could not load your jobs.")}{" "}
@@ -152,7 +152,7 @@ export function JobsPage() {
         </div>
       )}
       {jobs && jobs.length === 0 && !creating && (
-        <p className="text-gray-500">No jobs yet. Create one to start ranking candidates.</p>
+        <p className="text-stone-500">No jobs yet. Create one to start ranking candidates.</p>
       )}
 
       <ul className="space-y-3">

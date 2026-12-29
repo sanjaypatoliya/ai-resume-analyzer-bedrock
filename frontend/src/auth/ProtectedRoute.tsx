@@ -7,7 +7,7 @@ export function ProtectedRoute() {
   const location = useLocation();
 
   if (status === "loading") {
-    return <p className="p-8 text-center text-gray-500">Loading…</p>;
+    return <p className="p-8 text-center text-stone-500">Loading…</p>;
   }
   if (status === "signedOut" || !user) {
     return <Navigate to="/login" replace state={{ from: location }} />;
@@ -15,12 +15,12 @@ export function ProtectedRoute() {
   if (!user.role) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-slate-50 px-4">
-        <div className="max-w-md bg-white rounded-2xl border border-gray-100 shadow-sm p-8 text-center space-y-4">
-          <h1 className="text-xl font-semibold text-gray-900">No access</h1>
-          <p className="text-sm text-gray-600">
+        <div className="max-w-md bg-white rounded-2xl border border-stone-100 shadow-sm p-8 text-center space-y-4">
+          <h1 className="text-xl font-semibold text-stone-900">No access</h1>
+          <p className="text-sm text-stone-600">
             {user.email} is signed in but has not been given a role yet. Ask an administrator to add you to a group.
           </p>
-          <button onClick={() => void signOut()} className="px-4 py-2 text-sm text-blue-600 border border-blue-200 rounded-lg hover:bg-blue-50">
+          <button onClick={() => void signOut()} className="px-4 py-2 text-sm text-primary-600 border border-primary-200 rounded-lg hover:bg-primary-50">
             Sign out
           </button>
         </div>
@@ -30,15 +30,15 @@ export function ProtectedRoute() {
 
   return (
     <>
-      <header className="flex items-center justify-end gap-3 px-4 py-2 text-sm text-gray-600 border-b border-gray-100 bg-white">
+      <header className="flex items-center justify-end gap-3 px-4 py-2 text-sm text-stone-600 border-b border-stone-100 bg-white">
         {user.role === "admin" && (
-          <Link to="/admin/users" className="text-blue-700 hover:underline">
+          <Link to="/admin/users" className="text-primary-700 hover:underline">
             Users
           </Link>
         )}
         <span>{user.email}</span>
-        <span className="px-2 py-0.5 rounded-full bg-blue-100 text-blue-700 text-xs font-medium">{user.role}</span>
-        <button onClick={() => void signOut()} className="px-3 py-1 text-blue-600 border border-blue-200 rounded-lg hover:bg-blue-50">
+        <span className="px-2 py-0.5 rounded-full bg-primary-100 text-primary-700 text-xs font-medium">{user.role}</span>
+        <button onClick={() => void signOut()} className="px-3 py-1 text-primary-600 border border-primary-200 rounded-lg hover:bg-primary-50">
           Sign out
         </button>
       </header>

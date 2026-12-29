@@ -158,6 +158,14 @@ describe("ranked candidates", () => {
     expect(within(rows[1]).getByText("Ben")).toBeInTheDocument();
   });
 
+  it("colours the score by band: green from 80, amber from 60, rose below", async () => {
+    candidates = [candidate("a", "Asha", 90), candidate("b", "Ben", 65), candidate("c", "Chen", 41)];
+    renderPage();
+    expect(await screen.findByLabelText("Score 90")).toHaveClass("bg-emerald-100");
+    expect(screen.getByLabelText("Score 65")).toHaveClass("bg-amber-100");
+    expect(screen.getByLabelText("Score 41")).toHaveClass("bg-rose-100");
+  });
+
   it("says when the resume had no name or email", async () => {
     candidates = [candidate("a", null, 60)];
     renderPage();
