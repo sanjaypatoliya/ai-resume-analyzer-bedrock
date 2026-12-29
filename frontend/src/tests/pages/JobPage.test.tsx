@@ -413,16 +413,17 @@ describe("view a resume", () => {
     return { location: { href: "" }, close: vi.fn(), opener: {} } as unknown as Window;
   }
 
-  function resumeReturns(result: Promise<unknown>) {
+  // Lazy, so a failing promise is created only when the page asks, never unhandled.
+  function resumeReturns(result: () => Promise<unknown>) {
     api.get.mockImplementation((url: string) => {
-      if (url.endsWith("/resume")) return result as never;
+      if (url.endsWith("/resume")) return result() as never;
       return url === "/jobs/j1" ? Promise.resolve({ data: JOB }) : Promise.resolve({ data: candidates });
     });
   }
 
   it("opens a tab first, then sends it to the PDF link", async () => {
     candidates = [candidate("a", "Asha", 90)];
-    resumeReturns(Promise.resolve({ data: { url: PDF } }));
+    resumeReturns(() => Promise.resolve({ data: { url: PDF } }));
     const tab = fakeTab();
     const open = vi.spyOn(window, "open").mockReturnValue(tab);
     renderPage();
@@ -439,7 +440,7 @@ describe("view a resume", () => {
 
   it("closes the blank tab and shows the error when the link fails", async () => {
     candidates = [candidate("a", "Asha", 90)];
-    resumeReturns(Promise.reject(failure(404, "Resume not found")));
+    resumeReturns(() => Promise.reject(failure(404, "Resume not found")));
     const tab = fakeTab();
     const open = vi.spyOn(window, "open").mockReturnValue(tab);
     renderPage();
@@ -455,7 +456,7 @@ describe("view a resume", () => {
 
   it("opens the link directly when the browser blocked the blank tab", async () => {
     candidates = [candidate("a", "Asha", 90)];
-    resumeReturns(Promise.resolve({ data: { url: PDF } }));
+    resumeReturns(() => Promise.resolve({ data: { url: PDF } }));
     const open = vi.spyOn(window, "open").mockReturnValue(null);
     renderPage();
     const row = (await screen.findByText("Asha")).closest("li") as HTMLElement;
