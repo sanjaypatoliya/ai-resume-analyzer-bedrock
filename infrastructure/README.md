@@ -96,13 +96,18 @@ All tables are PAY_PER_REQUEST (no capacity planning).
 - Outputs `UserPoolId`, `UserPoolClientId` and `AuthRegion`
 - Removal policy: DESTROY for `dev`. Any other env keeps the pool and turns on deletion protection
 
-**Create the first admin by hand** (nobody can sign up, so the first user is made with the AWS CLI; use the pool ID from the stack output):
+**Create the first admin** (nobody can sign up, so the first user is made from the command line). From the repo root:
+```bash
+make create-admin ADMIN_EMAIL=you@example.com
+```
+It reads the pool id from the `ResumeParser-Auth-<env>` stack (`DEPLOY_ENV`, default `bedrock`), creates the user with a verified email, and adds it to the `admin` group. Cognito emails a temporary password; the script never prints it. Running it twice is safe. It uses the `resume-analyzer-bedrock` AWS profile; set `AWS_PROFILE` to use another.
+
+By hand instead (use the pool ID from the stack output):
 ```bash
 aws cognito-idp admin-create-user --user-pool-id <UserPoolId> --username <email> \
   --user-attributes Name=email,Value=<email> Name=email_verified,Value=true
 aws cognito-idp admin-add-user-to-group --user-pool-id <UserPoolId> --username <email> --group-name admin
 ```
-Cognito emails a temporary password. Add `--profile resume-analyzer-bedrock` if your default profile is another account.
 
 **Find a user's id.** The Users page (`/admin/users`) asks for a user's id, which is the Cognito `sub`:
 ```bash

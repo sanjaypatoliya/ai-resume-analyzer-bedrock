@@ -3,7 +3,7 @@ SHELL := /bin/bash
 # CDK env name (`-c env=...`). Stack and resource names include it. Override with `make deploy DEPLOY_ENV=dev`.
 DEPLOY_ENV ?= bedrock
 
-.PHONY: test-backend test-frontend test-infra test build deploy destroy
+.PHONY: test-backend test-frontend test-infra test build deploy destroy create-admin
 
 test-backend:
 	@echo "Running backend tests..."
@@ -36,3 +36,8 @@ destroy:
 	@echo "Destroying all AWS stacks..."
 	@cd infrastructure && source .venv/bin/activate && cdk destroy --all -c env=$(DEPLOY_ENV)
 	@echo "All stacks destroyed."
+
+# First admin for the deployed Auth stack. Usage: make create-admin ADMIN_EMAIL=you@example.com
+create-admin:
+	@test -n "$(ADMIN_EMAIL)" || { echo "ADMIN_EMAIL is not set. Run: make create-admin ADMIN_EMAIL=you@example.com"; exit 1; }
+	@ADMIN_EMAIL="$(ADMIN_EMAIL)" DEPLOY_ENV="$(DEPLOY_ENV)" ./scripts/create_admin.sh

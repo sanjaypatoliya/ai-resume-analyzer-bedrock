@@ -172,7 +172,11 @@ Then start Docker (CDK builds the backend image) and follow this order:
    make deploy
    ```
    This runs all tests first — deployment stops if any test fails.
-4. Create the first admin by hand with the AWS CLI. The commands are in [infrastructure/README.md](infrastructure/README.md).
+4. Create the first admin:
+   ```bash
+   make create-admin ADMIN_EMAIL=you@example.com
+   ```
+   Details, and the by-hand AWS CLI alternative, are in [infrastructure/README.md](infrastructure/README.md).
 
 ---
 
@@ -187,6 +191,7 @@ Then start Docker (CDK builds the backend image) and follow this order:
 | `make build` | Build frontend for production |
 | `make deploy` | Test → Build → Deploy to AWS (env `bedrock`; override with `DEPLOY_ENV=dev`) |
 | `make destroy` | Destroy all AWS stacks for the same env |
+| `make create-admin ADMIN_EMAIL=you@example.com` | Create the first admin in the deployed Cognito pool |
 
 ---
 
