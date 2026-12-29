@@ -3,7 +3,7 @@ SHELL := /bin/bash
 # CDK env name (`-c env=...`). Stack and resource names include it. Override with `make deploy DEPLOY_ENV=dev`.
 DEPLOY_ENV ?= bedrock
 
-.PHONY: test-backend test-frontend test-infra test build deploy deploy-frontend destroy create-admin
+.PHONY: test-backend test-frontend test-infra test build deploy deploy-frontend destroy create-user
 
 test-backend:
 	@echo "Running backend tests..."
@@ -43,7 +43,8 @@ destroy:
 	@cd infrastructure && source .venv/bin/activate && cdk destroy --all -c env=$(DEPLOY_ENV)
 	@echo "All stacks destroyed."
 
-# First admin for the deployed Auth stack. Usage: make create-admin ADMIN_EMAIL=you@example.com
-create-admin:
-	@test -n "$(ADMIN_EMAIL)" || { echo "ADMIN_EMAIL is not set. Run: make create-admin ADMIN_EMAIL=you@example.com"; exit 1; }
-	@ADMIN_EMAIL="$(ADMIN_EMAIL)" DEPLOY_ENV="$(DEPLOY_ENV)" ./scripts/create_admin.sh
+# Create a user and put them in a group. Usage: make create-user email=you@example.com ROLE=admin|recruiter
+create-user:
+	@test -n "$(email)" || { echo "email is not set. Run: make create-user email=you@example.com ROLE=admin"; exit 1; }
+	@case "$(ROLE)" in admin|recruiter) ;; *) echo "ROLE must be admin or recruiter. Run: make create-user email=you@example.com ROLE=recruiter"; exit 1;; esac
+	@USER_EMAIL="$(email)" ROLE="$(ROLE)" DEPLOY_ENV="$(DEPLOY_ENV)" ./scripts/create_user.sh

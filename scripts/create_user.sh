@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Create the first admin user in the Cognito pool of the deployed Auth stack.
-# Usage: ADMIN_EMAIL=you@example.com DEPLOY_ENV=bedrock scripts/create_admin.sh
+# Create a user in the Cognito pool of the deployed Auth stack and put them in a group.
+# Usage: USER_EMAIL=you@example.com ROLE=admin|recruiter DEPLOY_ENV=bedrock scripts/create_user.sh
 # Safe to run twice: an existing user is left alone and re-adding to the group is a no-op.
 # DRY_RUN=1 prints the AWS commands instead of running them.
 set -euo pipefail
@@ -10,8 +10,12 @@ set -euo pipefail
 : "${AWS_REGION:=us-east-1}"
 export AWS_PROFILE AWS_REGION AWS_PAGER=""
 
-if [[ -z "${ADMIN_EMAIL:-}" ]]; then
-  echo "ADMIN_EMAIL is not set. Run: make create-admin ADMIN_EMAIL=you@example.com" >&2
+if [[ -z "${USER_EMAIL:-}" ]]; then
+  echo "email is not set. Run: make create-user email=you@example.com ROLE=admin" >&2
+  exit 1
+fi
+if [[ "${ROLE:-}" != "admin" && "${ROLE:-}" != "recruiter" ]]; then
+  echo "ROLE must be admin or recruiter. Run: make create-user email=you@example.com ROLE=recruiter" >&2
   exit 1
 fi
 
@@ -42,7 +46,7 @@ fi
 if [[ "$DRY_RUN" == "1" ]]; then
   echo "[dry-run] aws cognito-idp admin-get-user --user-pool-id $POOL_ID --username <email>" >&2
   EXISTS="${DRY_RUN_USER_EXISTS:-0}"
-elif aws cognito-idp admin-get-user --user-pool-id "$POOL_ID" --username "$ADMIN_EMAIL" >/dev/null 2>&1; then
+elif aws cognito-idp admin-get-user --user-pool-id "$POOL_ID" --username "$USER_EMAIL" >/dev/null 2>&1; then
   EXISTS=1
 else
   EXISTS=0
@@ -51,11 +55,11 @@ fi
 if [[ "$EXISTS" == "1" ]]; then
   echo "User already exists in pool $POOL_ID. Skipping create."
 else
-  aws_run cognito-idp admin-create-user --user-pool-id "$POOL_ID" --username "$ADMIN_EMAIL" \
-    --user-attributes "Name=email,Value=$ADMIN_EMAIL" "Name=email_verified,Value=true" >/dev/null
+  aws_run cognito-idp admin-create-user --user-pool-id "$POOL_ID" --username "$USER_EMAIL" \
+    --user-attributes "Name=email,Value=$USER_EMAIL" "Name=email_verified,Value=true" >/dev/null
   echo "User created. Cognito emails a temporary password to the address."
 fi
 
 # Adding a user who is already in the group is a no-op in Cognito, so this is safe to repeat.
-aws_run cognito-idp admin-add-user-to-group --user-pool-id "$POOL_ID" --username "$ADMIN_EMAIL" --group-name admin
-echo "User is in the admin group."
+aws_run cognito-idp admin-add-user-to-group --user-pool-id "$POOL_ID" --username "$USER_EMAIL" --group-name "$ROLE"
+echo "User is in the $ROLE group."

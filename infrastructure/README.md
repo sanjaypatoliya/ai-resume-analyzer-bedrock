@@ -96,17 +96,18 @@ All tables are PAY_PER_REQUEST (no capacity planning).
 - Outputs `UserPoolId`, `UserPoolClientId` and `AuthRegion`
 - Removal policy: DESTROY for `dev`. Any other env keeps the pool and turns on deletion protection
 
-**Create the first admin** (nobody can sign up, so the first user is made from the command line). From the repo root:
+**Create users** (nobody can sign up, so users are made from the command line, the first admin included). From the repo root:
 ```bash
-make create-admin ADMIN_EMAIL=you@example.com
+make create-user email=you@example.com ROLE=admin
+make create-user email=colleague@example.com ROLE=recruiter
 ```
-It reads the pool id from the `ResumeParser-Auth-<env>` stack (`DEPLOY_ENV`, default `bedrock`), creates the user with a verified email, and adds it to the `admin` group. Cognito emails a temporary password; the script never prints it. Running it twice is safe. It uses the `resume-analyzer-bedrock` AWS profile; set `AWS_PROFILE` to use another.
+`ROLE` is required and must be `admin` or `recruiter`. It reads the pool id from the `ResumeParser-Auth-<env>` stack (`DEPLOY_ENV`, default `bedrock`), creates the user with a verified email, and adds it to that group. Cognito emails a temporary password; the script never prints it. Running it twice is safe. It uses the `resume-analyzer-bedrock` AWS profile; set `AWS_PROFILE` to use another.
 
 By hand instead (use the pool ID from the stack output):
 ```bash
 aws cognito-idp admin-create-user --user-pool-id <UserPoolId> --username <email> \
   --user-attributes Name=email,Value=<email> Name=email_verified,Value=true
-aws cognito-idp admin-add-user-to-group --user-pool-id <UserPoolId> --username <email> --group-name admin
+aws cognito-idp admin-add-user-to-group --user-pool-id <UserPoolId> --username <email> --group-name <admin|recruiter>
 ```
 
 **Find a user's id.** The Users page (`/admin/users`) asks for a user's id, which is the Cognito `sub`:
@@ -192,7 +193,7 @@ export PATH=$PWD/.venv/bin:$PATH   # only affects this terminal window
 ```bash
 cdk deploy ResumeParser-Auth-bedrock -c env=bedrock
 ```
-Put the outputs `UserPoolId` and `UserPoolClientId` in `frontend/.env` as `VITE_COGNITO_USER_POOL_ID` and `VITE_COGNITO_CLIENT_ID` (and in `backend/.env` if you run the backend locally), then deploy everything. Leave `VITE_API_URL` unset in `frontend/.env` for a deploy. After that, create the first admin with `make create-admin` (see AuthStack). If the ids change later, update `frontend/.env` and redeploy the frontend, or sign-in fails.
+Put the outputs `UserPoolId` and `UserPoolClientId` in `frontend/.env` as `VITE_COGNITO_USER_POOL_ID` and `VITE_COGNITO_CLIENT_ID` (and in `backend/.env` if you run the backend locally), then deploy everything. Leave `VITE_API_URL` unset in `frontend/.env` for a deploy. After that, create the first admin with `make create-user email=... ROLE=admin` (see AuthStack). If the ids change later, update `frontend/.env` and redeploy the frontend, or sign-in fails.
 
 **Via Makefile (recommended — runs tests first):**
 ```bash

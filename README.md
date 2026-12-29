@@ -178,9 +178,9 @@ export PATH=$PWD/.venv/bin:$PATH   # only affects this terminal window
    make deploy
    ```
    This runs all tests first. Deployment stops if any test fails. For a change in the frontend only, `make deploy-frontend` tests, builds and deploys just the Frontend stack.
-5. **Create the first admin:**
+5. **Create the first admin** (and any recruiters later, with `ROLE=recruiter`):
    ```bash
-   make create-admin ADMIN_EMAIL=you@example.com
+   make create-user email=you@example.com ROLE=admin
    ```
    Cognito emails a temporary password. Sign in on the CloudFront URL (the `FrontendUrl` output of the Frontend stack) and choose a new one. "Forgot password?" on the sign-in page resets it later. Details, and the by-hand AWS CLI alternative, are in [infrastructure/README.md](infrastructure/README.md).
 
@@ -210,7 +210,7 @@ If the Cognito ids ever change (for example after deleting and recreating the us
 | `make deploy` | Test → Build → Deploy to AWS (env `bedrock`; override with `DEPLOY_ENV=dev`) |
 | `make deploy-frontend` | Frontend-only change: test and build the frontend, deploy only the Frontend stack (same env rules) |
 | `make destroy` | Destroy all AWS stacks for the same env |
-| `make create-admin ADMIN_EMAIL=you@example.com` | Create the first admin in the deployed Cognito pool |
+| `make create-user email=you@example.com ROLE=admin` | Create a user in the deployed Cognito pool and add them to a group (`ROLE=admin` or `ROLE=recruiter`) |
 
 ---
 
