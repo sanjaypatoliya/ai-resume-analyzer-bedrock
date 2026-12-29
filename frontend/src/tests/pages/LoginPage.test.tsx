@@ -10,6 +10,8 @@ vi.mock("../../auth/useAuth", () => ({ useAuth: vi.fn() }));
 const signIn = vi.fn();
 const completeNewPassword = vi.fn();
 const signOut = vi.fn();
+const requestPasswordReset = vi.fn();
+const confirmPasswordReset = vi.fn();
 
 function setAuth(value: object = {}) {
   vi.mocked(useAuth).mockReturnValue({
@@ -18,6 +20,8 @@ function setAuth(value: object = {}) {
     user: null,
     signIn,
     completeNewPassword,
+    requestPasswordReset,
+    confirmPasswordReset,
     signOut,
     ...value,
   } as never);
@@ -44,6 +48,79 @@ async function fillCredentials() {
 beforeEach(() => {
   vi.clearAllMocks();
   setAuth();
+});
+
+describe("forgot password", () => {
+  async function openForgot() {
+    renderLogin();
+    await userEvent.click(screen.getByRole("button", { name: "Forgot password?" }));
+  }
+
+  it("sends a code for the email, then asks for the code and a new password", async () => {
+    requestPasswordReset.mockResolvedValue(undefined);
+    await openForgot();
+    await userEvent.type(screen.getByLabelText("Email"), "ann@example.com");
+    await userEvent.click(screen.getByRole("button", { name: "Send code" }));
+    expect(requestPasswordReset).toHaveBeenCalledWith("ann@example.com");
+    expect(await screen.findByRole("status")).toHaveTextContent(/If that email has an account/);
+    expect(screen.getByLabelText("Code from the email")).toBeInTheDocument();
+  });
+
+  it("resets the password and returns to sign-in with a message", async () => {
+    requestPasswordReset.mockResolvedValue(undefined);
+    confirmPasswordReset.mockResolvedValue(undefined);
+    await openForgot();
+    await userEvent.type(screen.getByLabelText("Email"), "ann@example.com");
+    await userEvent.click(screen.getByRole("button", { name: "Send code" }));
+    await userEvent.type(await screen.findByLabelText("Code from the email"), "123456");
+    await userEvent.type(screen.getByLabelText("New password"), "Brand-new-pass1!");
+    await userEvent.type(screen.getByLabelText("Repeat new password"), "Brand-new-pass1!");
+    await userEvent.click(screen.getByRole("button", { name: "Reset password" }));
+    expect(confirmPasswordReset).toHaveBeenCalledWith("ann@example.com", "123456", "Brand-new-pass1!");
+    expect(await screen.findByRole("status")).toHaveTextContent("Password updated");
+    expect(screen.getByRole("button", { name: "Sign in" })).toBeInTheDocument();
+  });
+
+  it("checks the password rules and the repeat before calling Cognito", async () => {
+    requestPasswordReset.mockResolvedValue(undefined);
+    await openForgot();
+    await userEvent.type(screen.getByLabelText("Email"), "ann@example.com");
+    await userEvent.click(screen.getByRole("button", { name: "Send code" }));
+    await userEvent.type(await screen.findByLabelText("Code from the email"), "123456");
+    await userEvent.type(screen.getByLabelText("New password"), "short");
+    await userEvent.type(screen.getByLabelText("Repeat new password"), "short");
+    await userEvent.click(screen.getByRole("button", { name: "Reset password" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(/at least 12/);
+    await userEvent.clear(screen.getByLabelText("New password"));
+    await userEvent.type(screen.getByLabelText("New password"), "Brand-new-pass1!");
+    await userEvent.click(screen.getByRole("button", { name: "Reset password" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("The two passwords do not match.");
+    expect(confirmPasswordReset).not.toHaveBeenCalled();
+  });
+
+  it("shows the error for a wrong code and stays on the form", async () => {
+    requestPasswordReset.mockResolvedValue(undefined);
+    confirmPasswordReset.mockRejectedValue(new Error("That code is not right. Check the email and try again."));
+    await openForgot();
+    await userEvent.type(screen.getByLabelText("Email"), "ann@example.com");
+    await userEvent.click(screen.getByRole("button", { name: "Send code" }));
+    await userEvent.type(await screen.findByLabelText("Code from the email"), "000000");
+    await userEvent.type(screen.getByLabelText("New password"), "Brand-new-pass1!");
+    await userEvent.type(screen.getByLabelText("Repeat new password"), "Brand-new-pass1!");
+    await userEvent.click(screen.getByRole("button", { name: "Reset password" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(/code is not right/);
+    expect(screen.getByLabelText("Code from the email")).toBeInTheDocument();
+  });
+
+  it("shows the error when the code cannot be sent, and can go back to sign-in", async () => {
+    requestPasswordReset.mockRejectedValue(new Error("Too many attempts. Wait a few minutes and try again."));
+    await openForgot();
+    await userEvent.type(screen.getByLabelText("Email"), "ann@example.com");
+    await userEvent.click(screen.getByRole("button", { name: "Send code" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(/Too many attempts/);
+    await userEvent.click(screen.getByRole("button", { name: "Back to sign in" }));
+    expect(screen.getByLabelText("Password")).toBeInTheDocument();
+  });
 });
 
 describe("LoginPage", () => {

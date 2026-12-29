@@ -15,11 +15,13 @@ export function passwordProblem(password: string): string | null {
 }
 
 export function LoginPage() {
-  const { status, configured, user, signIn, completeNewPassword, signOut } = useAuth();
+  const { status, configured, user, signIn, completeNewPassword, requestPasswordReset, confirmPasswordReset, signOut } = useAuth();
   const location = useLocation();
   const from = (location.state as { from?: { pathname?: string } } | null)?.from?.pathname ?? "/";
 
-  const [step, setStep] = useState<"credentials" | "new_password">("credentials");
+  const [step, setStep] = useState<"credentials" | "new_password" | "forgot" | "reset">("credentials");
+  const [code, setCode] = useState("");
+  const [info, setInfo] = useState<string | null>(null);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
@@ -29,6 +31,16 @@ export function LoginPage() {
 
   if (status === "signedIn" && user?.role) return <Navigate to={from} replace />;
 
+  function backToSignIn(message: string | null = null) {
+    setStep("credentials");
+    setPassword("");
+    setNewPassword("");
+    setConfirm("");
+    setCode("");
+    setError(null);
+    setInfo(message);
+  }
+
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     setError(null);
@@ -36,6 +48,16 @@ export function LoginPage() {
     try {
       if (step === "credentials") {
         if ((await signIn(email, password)) === "new_password") setStep("new_password");
+      } else if (step === "forgot") {
+        await requestPasswordReset(email);
+        setInfo("If that email has an account, we sent a code. Check your inbox and spam folder.");
+        setStep("reset");
+      } else if (step === "reset") {
+        const problem = passwordProblem(newPassword);
+        if (problem) return setError(problem);
+        if (newPassword !== confirm) return setError("The two passwords do not match.");
+        await confirmPasswordReset(email, code, newPassword);
+        backToSignIn("Password updated. Sign in with your new password.");
       } else {
         const problem = passwordProblem(newPassword);
         if (problem) return setError(problem);
@@ -82,6 +104,33 @@ export function LoginPage() {
                   <input id="password" type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} className={input} />
                 </div>
               </>
+            ) : step === "forgot" ? (
+              <>
+                <p className="text-sm text-stone-600">Enter your email and we will send a code to reset your password.</p>
+                <div>
+                  <label htmlFor="reset-email" className="block text-sm font-medium text-stone-700 mb-1">Email</label>
+                  <input id="reset-email" type="email" autoComplete="username" required value={email} onChange={(e) => setEmail(e.target.value)} className={input} />
+                </div>
+              </>
+            ) : step === "reset" ? (
+              <>
+                {info && <p role="status" className="text-sm text-stone-600">{info}</p>}
+                <div>
+                  <label htmlFor="reset-code" className="block text-sm font-medium text-stone-700 mb-1">Code from the email</label>
+                  <input id="reset-code" inputMode="numeric" autoComplete="one-time-code" required value={code} onChange={(e) => setCode(e.target.value)} className={input} />
+                </div>
+                <p className="text-sm text-stone-600">
+                  Choose a new password: at least 12 characters with upper and lower case letters, a number and a symbol.
+                </p>
+                <div>
+                  <label htmlFor="new-password" className="block text-sm font-medium text-stone-700 mb-1">New password</label>
+                  <input id="new-password" type="password" autoComplete="new-password" required value={newPassword} onChange={(e) => setNewPassword(e.target.value)} className={input} />
+                </div>
+                <div>
+                  <label htmlFor="confirm-password" className="block text-sm font-medium text-stone-700 mb-1">Repeat new password</label>
+                  <input id="confirm-password" type="password" autoComplete="new-password" required value={confirm} onChange={(e) => setConfirm(e.target.value)} className={input} />
+                </div>
+              </>
             ) : (
               <>
                 <p className="text-sm text-stone-600">
@@ -97,10 +146,29 @@ export function LoginPage() {
                 </div>
               </>
             )}
+            {step === "credentials" && info && <p role="status" className="text-sm text-primary-700">{info}</p>}
             {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
             <button type="submit" disabled={busy} className="w-full py-2 bg-primary-600 text-white text-sm font-semibold rounded-lg hover:bg-primary-700 disabled:opacity-50">
-              {busy ? "Please wait…" : step === "credentials" ? "Sign in" : "Set password and sign in"}
+              {busy
+                ? "Please wait…"
+                : step === "credentials"
+                  ? "Sign in"
+                  : step === "forgot"
+                    ? "Send code"
+                    : step === "reset"
+                      ? "Reset password"
+                      : "Set password and sign in"}
             </button>
+            {step === "credentials" && (
+              <button type="button" onClick={() => { setError(null); setInfo(null); setStep("forgot"); }} className="w-full text-sm text-primary-600 hover:underline">
+                Forgot password?
+              </button>
+            )}
+            {(step === "forgot" || step === "reset") && (
+              <button type="button" onClick={() => backToSignIn()} className="w-full text-sm text-stone-600 hover:underline">
+                Back to sign in
+              </button>
+            )}
           </form>
         )}
       </div>

@@ -1,11 +1,13 @@
 import { act, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { confirmSignIn, fetchAuthSession, signIn, signOut } from "aws-amplify/auth";
+import { confirmResetPassword, confirmSignIn, fetchAuthSession, resetPassword, signIn, signOut } from "aws-amplify/auth";
 import { AuthProvider } from "../../auth/AuthContext";
 import { useAuth } from "../../auth/useAuth";
 import { readAuthSettings } from "../../auth/config";
 
 vi.mock("aws-amplify/auth", () => ({
+  confirmResetPassword: vi.fn(),
+  resetPassword: vi.fn(),
   confirmSignIn: vi.fn(),
   fetchAuthSession: vi.fn(),
   signIn: vi.fn(),
@@ -180,6 +182,58 @@ describe("signIn", () => {
     await renderProvider();
     await act(async () => {
       await expect(auth.completeNewPassword("weak")).rejects.toThrow(/does not meet the rules/);
+    });
+  });
+
+  it("asks for a reset code with the trimmed email", async () => {
+    vi.mocked(resetPassword).mockResolvedValue({} as never);
+    await renderProvider();
+    await act(async () => auth.requestPasswordReset(" ann@example.com "));
+    expect(resetPassword).toHaveBeenCalledWith({ username: "ann@example.com" });
+  });
+
+  it("does not reveal an unknown email when asking for a code", async () => {
+    vi.mocked(resetPassword).mockRejectedValue(Object.assign(new Error("x"), { name: "UserNotFoundException" }));
+    await renderProvider();
+    await act(async () => auth.requestPasswordReset("nobody@example.com"));
+  });
+
+  it("reports other failures when asking for a code", async () => {
+    vi.mocked(resetPassword).mockRejectedValue(Object.assign(new Error("x"), { name: "LimitExceededException" }));
+    await renderProvider();
+    await act(async () => {
+      await expect(auth.requestPasswordReset("a@b.c")).rejects.toThrow(/Too many attempts/);
+    });
+    vi.mocked(resetPassword).mockRejectedValue(new Error("odd"));
+    await act(async () => {
+      await expect(auth.requestPasswordReset("a@b.c")).rejects.toThrow("Could not send the code. Try again.");
+    });
+  });
+
+  it("confirms the reset with the code and the new password", async () => {
+    vi.mocked(confirmResetPassword).mockResolvedValue(undefined as never);
+    await renderProvider();
+    await act(async () => auth.confirmPasswordReset("ann@example.com", " 123456 ", "Brand-new-pass1!"));
+    expect(confirmResetPassword).toHaveBeenCalledWith({
+      username: "ann@example.com",
+      confirmationCode: "123456",
+      newPassword: "Brand-new-pass1!",
+    });
+  });
+
+  it("gives friendly messages for a wrong or expired code", async () => {
+    await renderProvider();
+    vi.mocked(confirmResetPassword).mockRejectedValue(Object.assign(new Error("x"), { name: "CodeMismatchException" }));
+    await act(async () => {
+      await expect(auth.confirmPasswordReset("a@b.c", "1", "p")).rejects.toThrow(/code is not right/);
+    });
+    vi.mocked(confirmResetPassword).mockRejectedValue(Object.assign(new Error("x"), { name: "ExpiredCodeException" }));
+    await act(async () => {
+      await expect(auth.confirmPasswordReset("a@b.c", "1", "p")).rejects.toThrow(/has expired/);
+    });
+    vi.mocked(confirmResetPassword).mockRejectedValue(new Error("odd"));
+    await act(async () => {
+      await expect(auth.confirmPasswordReset("a@b.c", "1", "p")).rejects.toThrow("Could not reset the password. Try again.");
     });
   });
 

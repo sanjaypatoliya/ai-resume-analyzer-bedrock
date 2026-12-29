@@ -1,5 +1,11 @@
 import { createContext, useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
-import { confirmSignIn, fetchAuthSession, signIn as amplifySignIn, signOut as amplifySignOut } from "aws-amplify/auth";
+import {
+  confirmResetPassword,
+  confirmSignIn,
+  fetchAuthSession,
+  resetPassword,   signIn as amplifySignIn,
+  signOut as amplifySignOut,
+} from "aws-amplify/auth";
 import { setUnauthorizedHandler } from "../api/client";
 import { readAuthSettings } from "./config";
 import { authErrorMessage } from "./errors";
@@ -23,6 +29,9 @@ export interface AuthContextValue {
   user: AuthUser | null;
   signIn: (email: string, password: string) => Promise<SignInResult>;
   completeNewPassword: (newPassword: string) => Promise<void>;
+  /** Ask Cognito to email a reset code. Looks the same whether or not the email has an account. */
+  requestPasswordReset: (email: string) => Promise<void>;
+  confirmPasswordReset: (email: string, code: string, newPassword: string) => Promise<void>;
   signOut: () => Promise<void>;
 }
 
@@ -94,6 +103,24 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [refresh],
   );
 
+  const requestPasswordReset = useCallback(async (email: string) => {
+    try {
+      await resetPassword({ username: email.trim() });
+    } catch (error) {
+      // Do not reveal which emails have an account
+      if (error instanceof Error && error.name === "UserNotFoundException") return;
+      throw new Error(authErrorMessage(error, "Could not send the code. Try again."));
+    }
+  }, []);
+
+  const confirmPasswordReset = useCallback(async (email: string, code: string, newPassword: string) => {
+    try {
+      await confirmResetPassword({ username: email.trim(), confirmationCode: code.trim(), newPassword });
+    } catch (error) {
+      throw new Error(authErrorMessage(error, "Could not reset the password. Try again."));
+    }
+  }, []);
+
   const signOut = useCallback(async () => {
     try {
       await amplifySignOut();
@@ -114,8 +141,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const value = useMemo(
-    () => ({ status, configured, user, signIn, completeNewPassword, signOut }),
-    [status, configured, user, signIn, completeNewPassword, signOut],
+    () => ({ status, configured, user, signIn, completeNewPassword, requestPasswordReset, confirmPasswordReset, signOut }),
+    [status, configured, user, signIn, completeNewPassword, requestPasswordReset, confirmPasswordReset, signOut],
   );
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
