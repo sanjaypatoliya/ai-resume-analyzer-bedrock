@@ -20,7 +20,7 @@ Every page except Login needs a signed-in user. Signed-out visitors are sent to 
 |---|---|---|---|
 | Login | `/login` | Anyone | Sign in with a Cognito account. There is no sign-up: an admin creates accounts. |
 | Jobs | `/` | Admin, recruiter | Create jobs. A recruiter sees their own jobs, an admin sees all. |
-| Job | `/jobs/:jobId` | Admin, recruiter | Upload resume PDFs for one job, see candidates ranked by score, open the analysis, delete a candidate or the job. |
+| Job | `/jobs/:jobId` | Admin, recruiter | Upload resume PDFs for one job, see candidates ranked by score, open the analysis, view the original resume PDF, delete a candidate or the job. |
 | Users | `/admin/users` | Admin only | Reassign one user's jobs to another user, and preview or delete a user's data. |
 
 A user who is in no Cognito group signs in but gets no access: the API answers 403 and the pages say so. The Users link in the header shows for admins only.

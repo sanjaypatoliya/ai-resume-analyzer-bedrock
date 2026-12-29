@@ -29,3 +29,11 @@ export function useDeleteCandidate(jobId: string) {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: candidatesKey(jobId) }),
   });
 }
+
+/** A short-lived link to one candidate's resume PDF. Ask for it when the user clicks, never store it. */
+export async function fetchResumeUrl(jobId: string, candidateId: string): Promise<string> {
+  const response = await apiClient.get<{ url: string }>(
+    `/jobs/${encodeURIComponent(jobId)}/candidates/${encodeURIComponent(candidateId)}/resume`,
+  );
+  return response.data.url;
+}
