@@ -9,6 +9,20 @@ from aws_cdk import (
 from constructs import Construct
 
 
+# Runs in CloudFront (viewer request) on the S3 behavior. A path whose last segment has no
+# dot is a page route of the React app, so serve index.html; files like /assets/app.js pass.
+SPA_REWRITE_JS = """\
+function handler(event) {
+  var request = event.request;
+  var last = request.uri.split('/').pop();
+  if (last.indexOf('.') === -1) {
+    request.uri = '/index.html';
+  }
+  return request;
+}
+"""
+
+
 class FrontendStack(cdk.Stack):
     def __init__(
         self,
@@ -42,6 +56,18 @@ class FrontendStack(cdk.Stack):
             connection_timeout=Duration.seconds(10),
         )
 
+        # SPA routing. Do NOT use `error_responses` for this: CloudFront applies them to every
+        # behavior, so the API's real 403 and 404 answers (no access, not your job) would be
+        # turned into a 200 with index.html. Instead rewrite page paths (no file extension) to
+        # /index.html before the request reaches S3. Only the default (S3) behavior gets it.
+        spa_function = cloudfront.Function(
+            self,
+            "SpaRewrite",
+            code=cloudfront.FunctionCode.from_inline(SPA_REWRITE_JS),
+            runtime=cloudfront.FunctionRuntime.JS_2_0,
+            comment="Send page routes to index.html; leave files alone",
+        )
+
         # CloudFront distribution
         distribution = cloudfront.Distribution(
             self,
@@ -53,6 +79,12 @@ class FrontendStack(cdk.Stack):
                 ),
                 viewer_protocol_policy=cloudfront.ViewerProtocolPolicy.REDIRECT_TO_HTTPS,
                 cache_policy=cloudfront.CachePolicy.CACHING_OPTIMIZED,
+                function_associations=[
+                    cloudfront.FunctionAssociation(
+                        function=spa_function,
+                        event_type=cloudfront.FunctionEventType.VIEWER_REQUEST,
+                    )
+                ],
             ),
             additional_behaviors={
                 "/api/v1/*": cloudfront.BehaviorOptions(
@@ -63,19 +95,6 @@ class FrontendStack(cdk.Stack):
                     origin_request_policy=cloudfront.OriginRequestPolicy.ALL_VIEWER_EXCEPT_HOST_HEADER,
                 ),
             },
-            # SPA routing — send all 404s to index.html
-            error_responses=[
-                cloudfront.ErrorResponse(
-                    http_status=404,
-                    response_http_status=200,
-                    response_page_path="/index.html",
-                ),
-                cloudfront.ErrorResponse(
-                    http_status=403,
-                    response_http_status=200,
-                    response_page_path="/index.html",
-                ),
-            ],
             default_root_object="index.html",
             comment=f"Resume Parser Frontend - {env_name}",
         )

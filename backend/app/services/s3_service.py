@@ -45,12 +45,20 @@ def _get_client(  # type: ignore[no-untyped-def]
     return boto3.client(service, **kwargs)
 
 
-def generate_presigned_upload_url(file_name: str) -> dict[str, str]:
-    """Generate a presigned POST URL for direct browser-to-S3 upload."""
+def log_key(key: str) -> str:
+    """An S3 key for log lines: everything but the file name, which can hold a person's name."""
+    return key.rsplit("/", 1)[0] if "/" in key else ""
+
+
+def generate_presigned_upload_url(file_name: str, prefix: str = "uploads") -> dict[str, str]:
+    """Generate a presigned POST URL for direct browser-to-S3 upload.
+
+    The key is `{prefix}/{uuid}/{file_name}`. The default prefix keeps the old key shape.
+    """
     settings = get_settings()
     s3 = _get_client("s3")
 
-    key = f"uploads/{uuid.uuid4()}/{file_name}"
+    key = f"{prefix}/{uuid.uuid4()}/{file_name}"
 
     presigned = s3.generate_presigned_post(
         Bucket=settings.s3_bucket,
@@ -63,7 +71,7 @@ def generate_presigned_upload_url(file_name: str) -> dict[str, str]:
         ExpiresIn=settings.s3_presigned_url_expiry,
     )
 
-    logger.info("presigned_url_generated", key=key)
+    logger.info("presigned_url_generated", key=log_key(key))
     return {
         "upload_url": presigned["url"],
         "upload_fields": presigned["fields"],
@@ -80,6 +88,11 @@ def object_exists(key: str) -> bool:
         return True
     except ClientError:
         return False
+
+
+def delete_object(key: str) -> None:
+    """Delete one object. Deleting a key that is already gone is not an error."""
+    _get_client("s3").delete_object(Bucket=get_settings().s3_bucket, Key=key)
 
 
 def save_result(result_id: str, data: dict) -> None:  # type: ignore[type-arg]

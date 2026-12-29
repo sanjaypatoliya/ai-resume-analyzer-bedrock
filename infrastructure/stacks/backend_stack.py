@@ -7,6 +7,7 @@ from aws_cdk import (
     aws_s3 as s3,
     aws_dynamodb as dynamodb,
     aws_ecr_assets as ecr_assets,
+    aws_cognito as cognito,
 )
 from constructs import Construct
 
@@ -25,6 +26,10 @@ class BackendStack(cdk.Stack):
         env_name: str,
         bucket: s3.Bucket,
         table: dynamodb.Table,
+        jobs_table: dynamodb.Table,
+        candidates_table: dynamodb.Table,
+        user_pool: cognito.IUserPool,
+        user_pool_client: cognito.IUserPoolClient,
         **kwargs,  # type: ignore[no-untyped-def]
     ) -> None:
         super().__init__(scope, construct_id, **kwargs)
@@ -52,6 +57,8 @@ class BackendStack(cdk.Stack):
 
         # DynamoDB permissions
         table.grant_read_write_data(task_role)
+        jobs_table.grant_read_write_data(task_role)  # includes the owner index
+        candidates_table.grant_read_write_data(task_role)
 
         # Textract permissions
         task_role.add_to_policy(
@@ -97,8 +104,14 @@ class BackendStack(cdk.Stack):
                     "S3_BUCKET": bucket.bucket_name,
                     "S3_PRESIGNED_URL_EXPIRY": "300",
                     "DYNAMODB_TABLE": table.table_name,
+                    "DYNAMODB_JOBS_TABLE": jobs_table.table_name,
+                    "DYNAMODB_CANDIDATES_TABLE": candidates_table.table_name,
                     "BEDROCK_MODEL_ID": BEDROCK_PROFILE_ID,
                     "BEDROCK_REGION": "us-east-1",
+                    # Public identifiers the API needs to check sign-in tokens
+                    "COGNITO_USER_POOL_ID": user_pool.user_pool_id,
+                    "COGNITO_CLIENT_ID": user_pool_client.user_pool_client_id,
+                    "COGNITO_REGION": user_pool.stack.region,
                 },
             ),
             public_load_balancer=True,

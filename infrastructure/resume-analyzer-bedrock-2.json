@@ -157,7 +157,13 @@
                 "cloudfront:CreateInvalidation",
                 "cloudfront:TagResource",
                 "cloudfront:UntagResource",
-                "cloudfront:ListTagsForResource"
+                "cloudfront:ListTagsForResource",
+                "cloudfront:CreateFunction",
+                "cloudfront:DescribeFunction",
+                "cloudfront:GetFunction",
+                "cloudfront:UpdateFunction",
+                "cloudfront:PublishFunction",
+                "cloudfront:DeleteFunction"
             ],
             "Resource": "*"
         },

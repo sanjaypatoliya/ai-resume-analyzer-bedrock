@@ -23,8 +23,10 @@ VALID_RESPONSE = {
     "skills": ["Python", "FastAPI", "AWS"],
     "experience": [{"title": "Developer", "company": "Acme", "duration": "2021-2024"}],
     "education": [{"degree": "BS CS", "institution": "University", "year": "2018"}],
-    "suggestions": ["Add more keywords", "Quantify achievements"],
 }
+
+# What analyze_resume returns for VALID_RESPONSE: the optional candidate fields come back as None
+WITH_NO_CANDIDATE = {**VALID_RESPONSE, "candidate_name": None, "candidate_email": None}
 
 
 def converse_response(text: str) -> dict:
@@ -138,7 +140,7 @@ class TestToolUse:
 
         result = analyze_resume("Resume text", "Job description")
 
-        assert result == VALID_RESPONSE
+        assert result == WITH_NO_CANDIDATE
 
     def test_request_forces_the_tool(self, client):
         client.converse.return_value = tool_response(VALID_RESPONSE)
@@ -158,8 +160,11 @@ class TestToolUse:
         schema = client.converse.call_args.kwargs["toolConfig"]["tools"][0]["toolSpec"]["inputSchema"]["json"]
         assert schema["type"] == "object"
         assert set(schema["properties"]) == {
-            "overall_score", "categories", "skills", "experience", "education", "suggestions",
+            "overall_score", "categories", "skills", "experience", "education",
+            "candidate_name", "candidate_email",
         }
+        # The candidate fields are optional: the model may leave them out
+        assert not {"candidate_name", "candidate_email"} & set(schema["required"])
         # Nested models are inlined, so the schema has no references
         assert not _find_key(schema, "$ref")
         assert not _find_key(schema, "$defs")
@@ -211,8 +216,35 @@ class TestValidationAndRetry:
 
         result = analyze_resume("Resume text", "Job description")
 
-        assert result == VALID_RESPONSE
+        assert result == WITH_NO_CANDIDATE
         assert isinstance(result, dict)
+
+    def test_returns_candidate_name_and_email_when_given(self, client):
+        data = {**VALID_RESPONSE, "candidate_name": "Asha Rao", "candidate_email": "asha@example.com"}
+        client.converse.return_value = tool_response(data)
+
+        result = analyze_resume("Resume text", "Job description")
+
+        assert result["candidate_name"] == "Asha Rao"
+        assert result["candidate_email"] == "asha@example.com"
+
+    def test_null_candidate_fields_are_kept_as_none(self, client):
+        data = {**VALID_RESPONSE, "candidate_name": None, "candidate_email": None}
+        client.converse.return_value = tool_response(data)
+
+        result = analyze_resume("Resume text", "Job description")
+
+        assert result["candidate_name"] is None
+        assert result["candidate_email"] is None
+
+    def test_prompt_asks_for_candidate_fields_without_guessing(self, client):
+        client.converse.return_value = tool_response(VALID_RESPONSE)
+
+        analyze_resume("Resume text", "Job description")
+
+        prompt = client.converse.call_args.kwargs["messages"][0]["content"][0]["text"]
+        assert "candidate_name" in prompt and "candidate_email" in prompt
+        assert "Never guess" in prompt
 
     def test_drops_extra_keys(self, client):
         client.converse.return_value = tool_response({**VALID_RESPONSE, "extra": "ignored"})
@@ -229,7 +261,7 @@ class TestValidationAndRetry:
 
         result = analyze_resume("Resume text", "Job description")
 
-        assert result == VALID_RESPONSE
+        assert result == WITH_NO_CANDIDATE
         assert client.converse.call_count == 2
 
     def test_retry_sends_the_same_request(self, client):
@@ -280,7 +312,7 @@ class TestValidationAndRetry:
 
         result = analyze_resume("Resume text", "Job description")
 
-        assert result == VALID_RESPONSE
+        assert result == WITH_NO_CANDIDATE
         assert client.converse.call_count == 2
 
     def test_json_list_instead_of_object_is_retried(self, client):
