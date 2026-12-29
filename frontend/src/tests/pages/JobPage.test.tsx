@@ -74,11 +74,11 @@ function route(url: string, body?: unknown) {
   return Promise.reject(new Error(`unexpected ${url}`));
 }
 
-function renderPage() {
+function renderPage(path = "/jobs/j1?tab=candidates") {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
   return render(
     <QueryClientProvider client={client}>
-      <MemoryRouter initialEntries={["/jobs/j1"]}>
+      <MemoryRouter initialEntries={[path]}>
         <Routes>
           <Route path="/" element={<p>jobs list</p>} />
           <Route path="/jobs/:jobId" element={<JobPage />} />
@@ -110,10 +110,31 @@ beforeEach(() => {
 });
 
 describe("page", () => {
-  it("shows the job and an empty candidate list", async () => {
+  it("opens on the job description, without the candidates", async () => {
+    renderPage("/jobs/j1");
+    expect(await screen.findByRole("heading", { name: "Python developer" })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Job description" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByText("Build APIs")).toBeInTheDocument();
+    expect(screen.queryByLabelText("Add resumes")).not.toBeInTheDocument();
+    expect(screen.queryByText(/No candidates yet/)).not.toBeInTheDocument();
+  });
+
+  it("switches to the candidates tab and back", async () => {
+    candidates = [candidate("a", "Asha", 90)];
+    renderPage("/jobs/j1");
+    await userEvent.click(await screen.findByRole("tab", { name: "Candidates (1)" }));
+    expect(screen.getByLabelText("Add resumes")).toBeInTheDocument();
+    expect(await screen.findByText("Asha")).toBeInTheDocument();
+    expect(screen.queryByText("Build APIs")).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("tab", { name: "Job description" }));
+    expect(screen.getByText("Build APIs")).toBeInTheDocument();
+    expect(screen.queryByText("Asha")).not.toBeInTheDocument();
+  });
+
+  it("opens on the candidates tab from ?tab=candidates, with an empty list", async () => {
     renderPage();
     expect(await screen.findByRole("heading", { name: "Python developer" })).toBeInTheDocument();
-    expect(screen.getByText("Build APIs")).toBeInTheDocument();
+    expect(screen.queryByText("Build APIs")).not.toBeInTheDocument();
     expect(await screen.findByText(/No candidates yet/)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /All jobs/ })).toHaveAttribute("href", "/");
   });

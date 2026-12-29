@@ -1,5 +1,5 @@
 import { useState, type ChangeEvent } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useParams, useSearchParams } from "react-router-dom";
 import { apiErrorMessage } from "../api/errors";
 import { useCandidates, useDeleteCandidate, useJob } from "../hooks/useCandidates";
 import { useCandidateUploads, type UploadItem } from "../hooks/useCandidateUploads";
@@ -160,8 +160,32 @@ function CandidateRow({ candidate, rank, jobId }: { candidate: Candidate; rank: 
   );
 }
 
+type Tab = "description" | "candidates";
+
+function TabButton({ id, label, active, onSelect }: { id: Tab; label: string; active: boolean; onSelect: (id: Tab) => void }) {
+  return (
+    <button
+      role="tab"
+      id={`tab-${id}`}
+      aria-selected={active}
+      aria-controls={`panel-${id}`}
+      onClick={() => onSelect(id)}
+      className={`px-4 py-2 text-sm font-medium border-b-2 -mb-px ${
+        active ? "border-blue-600 text-blue-600" : "border-transparent text-gray-500 hover:text-gray-700"
+      }`}
+    >
+      {label}
+    </button>
+  );
+}
+
 export function JobPage() {
   const { jobId = "" } = useParams();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const tab: Tab = searchParams.get("tab") === "candidates" ? "candidates" : "description";
+  function selectTab(next: Tab) {
+    setSearchParams(next === "candidates" ? { tab: "candidates" } : {}, { replace: true });
+  }
   const job = useJob(jobId);
   const candidates = useCandidates(jobId);
   const uploads = useCandidateUploads(jobId);
@@ -187,36 +211,55 @@ export function JobPage() {
       <div>
         <Link to="/" className="text-sm text-blue-600 hover:underline">← All jobs</Link>
         <h1 className="mt-2 text-2xl font-semibold text-gray-900">{job.data.title}</h1>
-        <p className="mt-2 text-sm text-gray-600 whitespace-pre-line">{job.data.description}</p>
       </div>
 
-      <section className="space-y-3">
-        <label className="inline-block px-4 py-2 text-sm text-white bg-blue-600 rounded-lg hover:bg-blue-700 cursor-pointer">
-          Add resumes
-          <input type="file" accept=".pdf,application/pdf" multiple onChange={onPick} className="sr-only" aria-label="Add resumes" />
-        </label>
-        <span className="ml-3 text-sm text-gray-500">PDF only, up to 10 at a time.</span>
-        {uploads.notice && <p role="status" className="text-sm text-amber-700">{uploads.notice}</p>}
-        <UploadQueue items={uploads.items} onRetry={(id) => void uploads.retry(id)} onDismiss={uploads.dismiss} />
-      </section>
+      <div role="tablist" aria-label="Job sections" className="flex gap-2 border-b border-gray-200">
+        <TabButton id="description" label="Job description" active={tab === "description"} onSelect={selectTab} />
+        <TabButton
+          id="candidates"
+          label={candidates.data ? `Candidates (${candidates.data.length})` : "Candidates"}
+          active={tab === "candidates"}
+          onSelect={selectTab}
+        />
+      </div>
 
-      <section className="space-y-3">
-        <h2 className="text-lg font-medium text-gray-900">Candidates</h2>
-        {candidates.isLoading && <p className="text-gray-500">Loading candidates…</p>}
-        {candidates.isError && (
-          <p role="alert" className="text-sm text-red-600">
-            {apiErrorMessage(candidates.error, "Could not load the candidates.")}
-          </p>
-        )}
-        {candidates.data && candidates.data.length === 0 && (
-          <p className="text-gray-500">No candidates yet. Add resumes to rank them against this job.</p>
-        )}
-        <ol className="space-y-3">
-          {candidates.data?.map((candidate, index) => (
-            <CandidateRow key={candidate.candidate_id} candidate={candidate} rank={index + 1} jobId={jobId} />
-          ))}
-        </ol>
-      </section>
+      {tab === "description" && (
+        <section role="tabpanel" id="panel-description" aria-labelledby="tab-description">
+          <p className="text-sm text-gray-600 whitespace-pre-line">{job.data.description}</p>
+        </section>
+      )}
+
+      {tab === "candidates" && (
+        <div role="tabpanel" id="panel-candidates" aria-labelledby="tab-candidates" className="space-y-6">
+          <section className="space-y-3">
+            <label className="inline-block px-4 py-2 text-sm text-white bg-blue-600 rounded-lg hover:bg-blue-700 cursor-pointer">
+              Add resumes
+              <input type="file" accept=".pdf,application/pdf" multiple onChange={onPick} className="sr-only" aria-label="Add resumes" />
+            </label>
+            <span className="ml-3 text-sm text-gray-500">PDF only, up to 10 at a time.</span>
+            {uploads.notice && <p role="status" className="text-sm text-amber-700">{uploads.notice}</p>}
+            <UploadQueue items={uploads.items} onRetry={(id) => void uploads.retry(id)} onDismiss={uploads.dismiss} />
+          </section>
+
+          <section className="space-y-3">
+            <h2 className="text-lg font-medium text-gray-900">Candidates</h2>
+            {candidates.isLoading && <p className="text-gray-500">Loading candidates…</p>}
+            {candidates.isError && (
+              <p role="alert" className="text-sm text-red-600">
+                {apiErrorMessage(candidates.error, "Could not load the candidates.")}
+              </p>
+            )}
+            {candidates.data && candidates.data.length === 0 && (
+              <p className="text-gray-500">No candidates yet. Add resumes to rank them against this job.</p>
+            )}
+            <ol className="space-y-3">
+              {candidates.data?.map((candidate, index) => (
+                <CandidateRow key={candidate.candidate_id} candidate={candidate} rank={index + 1} jobId={jobId} />
+              ))}
+            </ol>
+          </section>
+        </div>
+      )}
     </main>
   );
 }
