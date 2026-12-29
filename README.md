@@ -158,25 +158,43 @@ cd ..
 
 The deploying AWS user needs the three sample policies in `infrastructure/` (`resume-analyzer-bedrock-1.json` to `-3.json`; see [infrastructure/README.md](infrastructure/README.md)). They cover Cognito, the jobs and candidates tables and the DynamoDB backup calls. Check them against your own account rules before attaching.
 
-Then start Docker (CDK builds the backend image) and follow this order:
+Then start Docker (CDK builds the backend image) and follow this order. Run `cdk` commands from `infrastructure/` with the virtual environment active **and** on the PATH, otherwise the CDK app cannot find its Python packages:
 
-1. Deploy the Auth stack alone and note its outputs `UserPoolId` and `UserPoolClientId`:
+```bash
+cd infrastructure
+source .venv/bin/activate
+export PATH=$PWD/.venv/bin:$PATH   # only affects this terminal window
+```
+
+1. **Look before you deploy.** `cdk diff -c env=bedrock` shows what will change. On a first deploy every stack shows as new.
+2. **Deploy the Auth stack alone** and note its outputs `UserPoolId` and `UserPoolClientId`:
    ```bash
-   cd infrastructure && source .venv/bin/activate
    cdk deploy ResumeParser-Auth-bedrock -c env=bedrock
    cd ..
    ```
-2. Put the two values in `frontend/.env` (`VITE_COGNITO_USER_POOL_ID`, `VITE_COGNITO_CLIENT_ID`) so the build includes them.
-3. Run the full deploy:
+3. **Copy the two ids into `frontend/.env`** (`VITE_COGNITO_USER_POOL_ID`, `VITE_COGNITO_CLIENT_ID`). The build bakes them in. Leave `VITE_API_URL` unset (or commented out) in that file for a deploy: the CloudFront build uses the relative `/api/v1` path. If you also run the backend on your machine, put the same ids in `backend/.env`.
+4. **Run the full deploy:**
    ```bash
    make deploy
    ```
-   This runs all tests first — deployment stops if any test fails.
-4. Create the first admin:
+   This runs all tests first. Deployment stops if any test fails. For a change in the frontend only, `make deploy-frontend` tests, builds and deploys just the Frontend stack.
+5. **Create the first admin:**
    ```bash
    make create-admin ADMIN_EMAIL=you@example.com
    ```
-   Details, and the by-hand AWS CLI alternative, are in [infrastructure/README.md](infrastructure/README.md).
+   Cognito emails a temporary password. Sign in on the CloudFront URL (the `FrontendUrl` output of the Frontend stack) and choose a new one. "Forgot password?" on the sign-in page resets it later. Details, and the by-hand AWS CLI alternative, are in [infrastructure/README.md](infrastructure/README.md).
+
+If the Cognito ids ever change (for example after deleting and recreating the user pool), update `frontend/.env` and redeploy the frontend, or sign-in fails with the old ids.
+
+### Troubleshooting
+
+| Symptom | Likely cause and fix |
+|---|---|
+| Sign-in says it is not set up, or sign-in always fails | The build has missing or old Cognito ids. Fix `frontend/.env`, then `make deploy-frontend`. |
+| Redeploy fails with `NAME_CONFLICT` or "already exists" | With a non-`dev` env the bucket, tables and user pool are kept on destroy. Delete the leftovers by hand (see [infrastructure/README.md](infrastructure/README.md)) or deploy a different `DEPLOY_ENV`. |
+| `cdk` cannot find Python modules | Activate `infrastructure/.venv` and run the `export PATH=...` line above in the same terminal. |
+| CloudFront returns 403 on a brand-new AWS account | The account can be blocked from creating distributions until AWS verifies it. Open an AWS Support case (Account and billing). |
+| The reset-password email does not arrive | Check spam. The built-in Cognito sender sends from a generic address and is limited to about 50 emails a day. |
 
 ---
 

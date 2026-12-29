@@ -179,12 +179,20 @@ cdk bootstrap --profile resume-analyzer-bedrock
 
 ## Deploy
 
-**Order for a first deploy.** The frontend build needs the Cognito values, so deploy the Auth stack first:
+**Setup for every terminal.** `cdk` needs the virtual environment active and on the PATH, or it cannot find its Python packages:
 ```bash
 cd infrastructure
+source .venv/bin/activate
+export PATH=$PWD/.venv/bin:$PATH   # only affects this terminal window
+```
+
+**Look before you deploy.** `cdk diff -c env=bedrock` shows what will change. On a first deploy every stack shows as new.
+
+**Order for a first deploy.** The frontend build needs the Cognito values, so deploy the Auth stack first:
+```bash
 cdk deploy ResumeParser-Auth-bedrock -c env=bedrock
 ```
-Put the outputs `UserPoolId` and `UserPoolClientId` in `frontend/.env` as `VITE_COGNITO_USER_POOL_ID` and `VITE_COGNITO_CLIENT_ID`, then deploy everything. After that, create the first admin (see AuthStack).
+Put the outputs `UserPoolId` and `UserPoolClientId` in `frontend/.env` as `VITE_COGNITO_USER_POOL_ID` and `VITE_COGNITO_CLIENT_ID` (and in `backend/.env` if you run the backend locally), then deploy everything. Leave `VITE_API_URL` unset in `frontend/.env` for a deploy. After that, create the first admin with `make create-admin` (see AuthStack). If the ids change later, update `frontend/.env` and redeploy the frontend, or sign-in fails.
 
 **Via Makefile (recommended — runs tests first):**
 ```bash
@@ -207,6 +215,12 @@ cd infrastructure && cdk deploy --all -c env=bedrock
 ```
 
 With a non-`dev` env, the uploads bucket, the three DynamoDB tables and the Cognito user pool are retained on destroy. Delete them by hand before redeploying (`resume-parser-bedrock-<account>`, `resume-analyzer-results-bedrock`, `resume-analyzer-jobs-bedrock`, `resume-analyzer-candidates-bedrock` and the user pool). The retained bucket and tables hold resumes and analyses, so check what is in them first. The user pool has deletion protection on; turn it off before deleting.
+
+**Troubleshooting**
+- Sign-in fails or says it is not set up: the build has missing or old Cognito ids. Fix `frontend/.env`, then `make deploy-frontend`.
+- `NAME_CONFLICT` on redeploy: retained resources from a non-`dev` env (see above).
+- `cdk` cannot find Python modules: activate `.venv` and run the `export PATH=...` line above.
+- CloudFront 403 on a brand-new account: AWS may block distributions until the account is verified. Open an AWS Support case (Account and billing).
 
 ---
 
