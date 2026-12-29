@@ -46,7 +46,6 @@ def _candidate(headers, job_id, name, score):
         "skills": [],
         "experience": [],
         "education": [],
-        "suggestions": [],
     }
     with patch("app.services.analysis_service.extract_text", return_value="t"), \
          patch("app.services.analysis_service.analyze_resume", return_value=analysis):

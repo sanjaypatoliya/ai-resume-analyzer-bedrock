@@ -108,11 +108,6 @@ Return a JSON object with exactly this structure:
   "education": [
     {{"degree": "<degree name>", "institution": "<university>", "year": "<graduation year>"}}
   ],
-  "suggestions": [
-    "<specific actionable improvement 1>",
-    "<specific actionable improvement 2>",
-    "<specific actionable improvement 3>"
-  ],
   "candidate_name": "<the candidate's full name, or null if the resume does not state it>",
   "candidate_email": "<the candidate's email address, or null if the resume does not state it>"
 }}

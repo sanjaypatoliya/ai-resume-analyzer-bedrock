@@ -41,7 +41,7 @@ A job that does not exist, or that belongs to another recruiter, is a 404 for a 
 
 Keys look like `uploads/{job_id}/{uuid}/{file}`. They do not contain the owner, so a job can change owner without any file moving.
 
-A candidate holds the name and email when the resume has them (both can be `null`), `overall_score` (0 to 100), five `categories` (Skills Match, Experience Level, Education, Keywords, ATS Formatting, each with a score and a rationale), `skills`, `experience`, `education` and `suggestions`.
+A candidate holds the name and email when the resume has them (both can be `null`), `overall_score` (0 to 100), five `categories` (Skills Match, Experience Level, Education, Keywords, ATS Formatting, each with a score and a rationale), `skills`, `experience` and `education`.
 
 ### Admin routes
 

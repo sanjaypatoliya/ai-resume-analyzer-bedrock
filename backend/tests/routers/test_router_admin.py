@@ -51,7 +51,7 @@ def _candidate(headers, files=1):
     """A job with `files` analysed resumes. Returns the job id."""
     job_id = client.post(JOBS, json={"title": "Dev", "description": "Python"}, headers=headers).json()["job_id"]
     analysis = {
-        "overall_score": 70, "categories": [], "skills": [], "experience": [], "education": [], "suggestions": [],
+        "overall_score": 70, "categories": [], "skills": [], "experience": [], "education": [],
     }
     for i in range(files):
         upload = client.post(f"{JOBS}/{job_id}/upload", json={"file_names": [f"{i}.pdf"]}, headers=headers)

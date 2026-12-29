@@ -52,7 +52,7 @@ def _textract(start):
 
 ANALYSIS = {
     "overall_score": 70, "candidate_name": "Jane Smith", "candidate_email": "jane.smith@example.com",
-    "categories": [], "skills": ["payment systems"], "experience": [], "education": [], "suggestions": [],
+    "categories": [], "skills": ["payment systems"], "experience": [], "education": [],
 }
 
 

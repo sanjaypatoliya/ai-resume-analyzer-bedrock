@@ -15,7 +15,6 @@ ANALYSIS = {
     "skills": [],
     "experience": [],
     "education": [],
-    "suggestions": [],
     "candidate_name": None,
     "candidate_email": None,
 }

@@ -23,7 +23,6 @@ VALID_RESPONSE = {
     "skills": ["Python", "FastAPI", "AWS"],
     "experience": [{"title": "Developer", "company": "Acme", "duration": "2021-2024"}],
     "education": [{"degree": "BS CS", "institution": "University", "year": "2018"}],
-    "suggestions": ["Add more keywords", "Quantify achievements"],
 }
 
 # What analyze_resume returns for VALID_RESPONSE: the optional candidate fields come back as None
@@ -161,7 +160,7 @@ class TestToolUse:
         schema = client.converse.call_args.kwargs["toolConfig"]["tools"][0]["toolSpec"]["inputSchema"]["json"]
         assert schema["type"] == "object"
         assert set(schema["properties"]) == {
-            "overall_score", "categories", "skills", "experience", "education", "suggestions",
+            "overall_score", "categories", "skills", "experience", "education",
             "candidate_name", "candidate_email",
         }
         # The candidate fields are optional: the model may leave them out

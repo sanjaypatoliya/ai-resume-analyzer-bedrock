@@ -5,7 +5,7 @@ import pytest
 from app.services import analysis_service
 from app.services.bedrock_service import BedrockError
 
-ANALYSIS = {"overall_score": 75, "categories": [], "skills": [], "experience": [], "education": [], "suggestions": []}
+ANALYSIS = {"overall_score": 75, "categories": [], "skills": [], "experience": [], "education": []}
 
 
 def test_passes_resume_text_and_job_description_to_the_model():

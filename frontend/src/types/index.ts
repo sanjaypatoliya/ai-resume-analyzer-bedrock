@@ -44,7 +44,6 @@ export interface Candidate {
   skills: string[];
   experience: ExperienceItem[];
   education: EducationItem[];
-  suggestions: string[];
 }
 
 export interface JobUploadItem {

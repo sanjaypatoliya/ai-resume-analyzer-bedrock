@@ -87,16 +87,6 @@ function CandidateDetails({ candidate }: { candidate: Candidate }) {
           </ul>
         </div>
       )}
-      {candidate.suggestions.length > 0 && (
-        <div>
-          <h4 className="font-medium text-gray-900">Suggestions</h4>
-          <ul className="mt-1 list-disc pl-5 space-y-1">
-            {candidate.suggestions.map((suggestion, index) => (
-              <li key={index}>{suggestion}</li>
-            ))}
-          </ul>
-        </div>
-      )}
     </div>
   );
 }

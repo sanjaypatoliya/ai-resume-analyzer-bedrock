@@ -61,4 +61,3 @@ class Candidate(BaseModel):
     skills: list[str]
     experience: list[ExperienceItem]
     education: list[EducationItem]
-    suggestions: list[str]

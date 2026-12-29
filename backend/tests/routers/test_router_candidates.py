@@ -19,7 +19,6 @@ ANALYSIS = {
     "skills": ["Python"],
     "experience": [{"title": "Dev", "company": "Acme", "duration": "2021-2024"}],
     "education": [{"degree": "BS CS", "institution": "Uni", "year": "2020"}],
-    "suggestions": ["Add keywords"],
     "candidate_name": "Asha Rao",
     "candidate_email": "asha@example.com",
 }

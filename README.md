@@ -41,7 +41,7 @@ CloudFront (HTTPS)
    (browser uploads   text (OCR)             candidates (score,
    with a presigned          │               analysis)
    URL)                      ▼
-                      Bedrock (Claude, Converse API) — score + suggestions
+                      Bedrock (Claude, Converse API) — score
 ```
 
 The browser uploads each PDF straight to S3, then asks the API to analyse it. The API reads the file, runs Textract and Bedrock, and saves the result on the candidate row.
@@ -86,7 +86,7 @@ The browser uploads each PDF straight to S3, then asks the API to analyse it. Th
 - Sign in with Cognito; roles `admin` and `recruiter`
 - Create jobs with a job description; a recruiter sees their own jobs, an admin sees all
 - Upload several resume PDFs per job (direct to S3)
-- AI scores each resume (0–100) across 5 categories, with skills, experience, education and improvement suggestions
+- AI scores each resume (0–100) across 5 categories, with skills, experience and education
 - Candidates ranked by score on the job page
 - Delete a candidate (and their file), or a whole job
 - Admin users page: move one user's jobs to another user, preview and delete a user's data

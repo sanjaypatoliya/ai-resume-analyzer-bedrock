@@ -28,7 +28,7 @@ CloudFront Distribution
                                    │
                               AWS Textract — extract text (OCR)
                                    │
-                              AWS Bedrock (Converse API) — score + suggestions
+                              AWS Bedrock (Converse API) — score
                               (via NAT Gateway → bedrock-runtime)
                                    │
                               DynamoDB — jobs and candidates (score, analysis)

@@ -39,7 +39,6 @@ function candidate(id: string, name: string | null, score: number): Candidate {
     skills: ["Python", "AWS"],
     experience: [{ title: "Dev", company: "Acme", duration: "2021-2024" }],
     education: [{ degree: "BS CS", institution: "Uni", year: "2020" }],
-    suggestions: ["Add keywords"],
   };
 }
 
@@ -156,7 +155,7 @@ describe("ranked candidates", () => {
     expect(screen.getByText("AWS")).toBeInTheDocument();
     expect(screen.getByText(/Dev, Acme/)).toBeInTheDocument();
     expect(screen.getByText(/BS CS, Uni/)).toBeInTheDocument();
-    expect(screen.getByText("Add keywords")).toBeInTheDocument();
+    expect(screen.queryByText("Suggestions")).not.toBeInTheDocument();
 
     await userEvent.click(screen.getByRole("button", { name: "Hide details" }));
     expect(screen.queryByText(/Strong Python/)).not.toBeInTheDocument();

@@ -39,7 +39,7 @@ def _candidate(headers, job_id, name="cv.pdf"):
     """Upload and analyse one resume. Returns (candidate_id, s3_key)."""
     key = client.post(f"{JOBS}/{job_id}/upload", json={"file_names": [name]}, headers=headers).json()["uploads"][0]["s3_key"]
     boto3.client("s3", region_name="us-east-1").put_object(Bucket="test-bucket", Key=key, Body=b"pdf")
-    analysis = {"overall_score": 70, "categories": [], "skills": [], "experience": [], "education": [], "suggestions": []}
+    analysis = {"overall_score": 70, "categories": [], "skills": [], "experience": [], "education": []}
     with patch("app.services.analysis_service.extract_text", return_value="t"), \
          patch("app.services.analysis_service.analyze_resume", return_value=analysis):
         response = client.post(f"{JOBS}/{job_id}/candidates", json={"s3_key": key}, headers=headers)
