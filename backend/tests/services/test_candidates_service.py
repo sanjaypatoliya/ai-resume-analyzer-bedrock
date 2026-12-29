@@ -70,3 +70,14 @@ def test_other_dynamodb_errors_are_raised():
         table.return_value.put_item.side_effect = error
         with pytest.raises(ClientError):
             candidates_service.analyze_candidate(JOB, KEY)
+
+
+def test_resume_url_refuses_a_key_outside_the_jobs_prefix(candidates_table):
+    """A row that points at another job's file is never signed, even if the file exists."""
+    candidates_table.put_item(
+        Item={"job_id": "j1", "candidate_id": "c1", "s3_key": "uploads/other-job/u/cv.pdf", "created_at": "t", "overall_score": 1}
+    )
+    with patch("app.services.candidates_service.s3_service") as s3:
+        s3.object_exists.return_value = True
+        assert candidates_service.resume_url(JOB, "c1") is None
+        s3.generate_presigned_download_url.assert_not_called()

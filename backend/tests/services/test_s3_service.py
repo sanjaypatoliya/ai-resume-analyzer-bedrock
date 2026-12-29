@@ -72,3 +72,13 @@ class TestPresignedUploadKey:
 def test_log_key_drops_the_file_name():
     assert s3_service.log_key("uploads/job/uuid/Jane_Smith.pdf") == "uploads/job/uuid"
     assert s3_service.log_key("cv.pdf") == ""
+
+
+def test_download_url_is_signed_with_v4_and_shows_the_pdf_inline():
+    from urllib.parse import parse_qs, urlparse
+
+    url = s3_service.generate_presigned_download_url("uploads/job-1/abc/cv.pdf")
+    query = parse_qs(urlparse(url).query)
+    assert urlparse(url).path.endswith("uploads/job-1/abc/cv.pdf")
+    assert query["X-Amz-Algorithm"] == ["AWS4-HMAC-SHA256"]
+    assert query["response-content-disposition"] == ["inline"]

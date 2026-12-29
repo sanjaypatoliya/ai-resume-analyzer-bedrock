@@ -9,6 +9,7 @@ from app.models.candidates import (
     JobUploadItem,
     JobUploadRequest,
     JobUploadResponse,
+    ResumeUrlResponse,
 )
 from app.services import candidates_service, jobs_service, s3_service
 from app.services.auth_service import CurrentUser
@@ -108,6 +109,16 @@ def list_candidates(job_id: str, user: CurrentUser = Depends(_staff)) -> list[di
     """The job's candidates, ranked by score (highest first, ties newest first)."""
     _job_or_404(user, job_id)
     return candidates_service.list_candidates(job_id)
+
+
+@router.get("/{job_id}/candidates/{candidate_id}/resume", response_model=ResumeUrlResponse)
+def get_candidate_resume(job_id: str, candidate_id: str, user: CurrentUser = Depends(_staff)) -> dict:
+    """A short-lived link that opens the candidate's resume PDF."""
+    job = _job_or_404(user, job_id)
+    url = candidates_service.resume_url(job, candidate_id)
+    if url is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Resume not found")
+    return {"url": url}
 
 
 @router.delete("/{job_id}/candidates/{candidate_id}", status_code=status.HTTP_204_NO_CONTENT)

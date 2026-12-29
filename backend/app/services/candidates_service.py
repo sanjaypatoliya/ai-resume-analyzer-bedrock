@@ -44,6 +44,20 @@ def list_candidates(job_id: str) -> list[dict]:
     return items
 
 
+def resume_url(job: dict, candidate_id: str) -> str | None:
+    """A short-lived link to the candidate's resume PDF, or None if there is no such file.
+
+    Only a key under this job's prefix is signed, and only if the file is still in S3.
+    """
+    row = get_candidate(job["job_id"], candidate_id)
+    if row is None:
+        return None
+    key = row.get("s3_key", "")
+    if not key.startswith(f"uploads/{job['job_id']}/") or not s3_service.object_exists(key):
+        return None
+    return s3_service.generate_presigned_download_url(key)
+
+
 def delete_candidate(job: dict, candidate_id: str) -> bool:
     """Delete one candidate's resume file, then the row. False if the job has no such candidate.
 

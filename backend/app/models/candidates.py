@@ -43,6 +43,10 @@ class JobUploadResponse(BaseModel):
     uploads: list[JobUploadItem]
 
 
+class ResumeUrlResponse(BaseModel):
+    url: str
+
+
 class CandidateCreate(BaseModel):
     s3_key: str = Field(min_length=1, max_length=1024)
 

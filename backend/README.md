@@ -27,6 +27,7 @@ Every route except `/health` needs a Cognito access token: `Authorization: Beare
 | POST | `/api/v1/jobs/{job_id}/upload` | recruiter, admin | Presigned S3 upload URLs for 1 to 10 PDF files |
 | POST | `/api/v1/jobs/{job_id}/candidates` | recruiter, admin | Analyse one uploaded resume against the job and store the candidate |
 | GET | `/api/v1/jobs/{job_id}/candidates` | recruiter, admin | The job's candidates, highest score first |
+| GET | `/api/v1/jobs/{job_id}/candidates/{candidate_id}/resume` | recruiter, admin | A short-lived link (`{ "url": ... }`) that opens the resume PDF. 404 if the candidate or file is missing |
 | DELETE | `/api/v1/jobs/{job_id}/candidates/{candidate_id}` | recruiter, admin | Delete one candidate and their resume file (permanent) |
 | POST | `/api/v1/admin/users/{user_id}/reassign-jobs` | admin | Give all of a user's jobs to another user |
 | DELETE | `/api/v1/admin/users/{user_id}/data` | admin | Delete a user's jobs, candidates and files (permanent) |

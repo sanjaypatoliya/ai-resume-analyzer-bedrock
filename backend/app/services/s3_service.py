@@ -79,6 +79,25 @@ def generate_presigned_upload_url(file_name: str, prefix: str = "uploads") -> di
     }
 
 
+def generate_presigned_download_url(key: str) -> str:
+    """A short-lived link that shows one stored PDF in the browser. The URL is never logged."""
+    settings = get_settings()
+    # Signature V4: the old default signs with V2, which newer regions and KMS-encrypted objects refuse.
+    s3 = _get_client("s3", config=Config(signature_version="s3v4"))
+    url: str = s3.generate_presigned_url(
+        "get_object",
+        Params={
+            "Bucket": settings.s3_bucket,
+            "Key": key,
+            "ResponseContentType": "application/pdf",
+            "ResponseContentDisposition": "inline",
+        },
+        ExpiresIn=settings.s3_presigned_url_expiry,
+    )
+    logger.info("presigned_download_generated", key=log_key(key))
+    return url
+
+
 def object_exists(key: str) -> bool:
     """Check whether an object exists in S3."""
     settings = get_settings()
