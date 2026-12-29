@@ -163,13 +163,28 @@ Signing in needs a real Cognito user pool, so there is no fully local login. Dep
 
 ### Deploy to AWS
 
-One-time setup, from the repo root (`make deploy` uses `infrastructure/.venv`):
+One-time setup, from the repo root. `make deploy` runs the backend and frontend tests before it deploys, so it needs all three:
 
 ```bash
+# Backend tests
+cd backend
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+deactivate
+cd ..
+
+# Frontend tests and build
+cd frontend
+npm install
+cd ..
+
+# CDK (the deploy itself)
 cd infrastructure
 python3 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
+deactivate
 cd ..
 ```
 
