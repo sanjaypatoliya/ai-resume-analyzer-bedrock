@@ -22,6 +22,23 @@ AWS Certified Generative AI Developer – Professional<br>
 
 ---
 
+## Screenshots
+
+<table>
+  <tr>
+    <td width="50%"><img src="assets/signin.png" alt="Sign-in page"><br><sub>Sign in. Accounts are created by an admin, so there is no public sign-up.</sub></td>
+    <td width="50%"><img src="assets/job-description.png" alt="Job description tab"><br><sub>A job with its description and candidate count.</sub></td>
+  </tr>
+</table>
+
+![Candidates ranked by match score](assets/candidates.png)
+*Candidates ranked by match score, with View resume and Delete.*
+
+![Candidate details](assets/details.png)
+*Show details: scores with reasons, skills, experience and education for one candidate. The names and resumes are made up.*
+
+---
+
 ## Architecture
 
 ```
