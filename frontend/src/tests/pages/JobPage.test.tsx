@@ -405,3 +405,65 @@ describe("delete a candidate", () => {
     expect(screen.getByText("Asha")).toBeInTheDocument();
   });
 });
+
+describe("view a resume", () => {
+  const PDF = "https://bucket.example.com/uploads/j1/x/a.pdf?sig=1";
+
+  function fakeTab() {
+    return { location: { href: "" }, close: vi.fn(), opener: {} } as unknown as Window;
+  }
+
+  // Lazy, so a failing promise is created only when the page asks, never unhandled.
+  function resumeReturns(result: () => Promise<unknown>) {
+    api.get.mockImplementation((url: string) => {
+      if (url.endsWith("/resume")) return result() as never;
+      return url === "/jobs/j1" ? Promise.resolve({ data: JOB }) : Promise.resolve({ data: candidates });
+    });
+  }
+
+  it("opens a tab first, then sends it to the PDF link", async () => {
+    candidates = [candidate("a", "Asha", 90)];
+    resumeReturns(() => Promise.resolve({ data: { url: PDF } }));
+    const tab = fakeTab();
+    const open = vi.spyOn(window, "open").mockReturnValue(tab);
+    renderPage();
+    const row = (await screen.findByText("Asha")).closest("li") as HTMLElement;
+
+    await userEvent.click(within(row).getByRole("button", { name: "View resume" }));
+
+    await waitFor(() => expect(tab.location.href).toBe(PDF));
+    expect(open).toHaveBeenCalledWith("", "_blank");
+    expect(tab.opener).toBeNull();
+    expect(api.get).toHaveBeenCalledWith("/jobs/j1/candidates/a/resume");
+    open.mockRestore();
+  });
+
+  it("closes the blank tab and shows the error when the link fails", async () => {
+    candidates = [candidate("a", "Asha", 90)];
+    resumeReturns(() => Promise.reject(failure(404, "Resume not found")));
+    const tab = fakeTab();
+    const open = vi.spyOn(window, "open").mockReturnValue(tab);
+    renderPage();
+    const row = (await screen.findByText("Asha")).closest("li") as HTMLElement;
+
+    await userEvent.click(within(row).getByRole("button", { name: "View resume" }));
+
+    expect(await within(row).findByRole("alert")).toHaveTextContent("Resume not found");
+    expect(tab.close).toHaveBeenCalled();
+    expect(tab.location.href).toBe("");
+    open.mockRestore();
+  });
+
+  it("opens the link directly when the browser blocked the blank tab", async () => {
+    candidates = [candidate("a", "Asha", 90)];
+    resumeReturns(() => Promise.resolve({ data: { url: PDF } }));
+    const open = vi.spyOn(window, "open").mockReturnValue(null);
+    renderPage();
+    const row = (await screen.findByText("Asha")).closest("li") as HTMLElement;
+
+    await userEvent.click(within(row).getByRole("button", { name: "View resume" }));
+
+    await waitFor(() => expect(open).toHaveBeenCalledWith(PDF, "_blank", "noopener"));
+    open.mockRestore();
+  });
+});

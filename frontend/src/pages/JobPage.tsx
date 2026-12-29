@@ -1,7 +1,7 @@
 import { useState, type ChangeEvent } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { apiErrorMessage } from "../api/errors";
-import { useCandidates, useDeleteCandidate, useJob } from "../hooks/useCandidates";
+import { fetchResumeUrl, useCandidates, useDeleteCandidate, useJob } from "../hooks/useCandidates";
 import { useCandidateUploads, type UploadItem } from "../hooks/useCandidateUploads";
 import type { Candidate } from "../types";
 
@@ -122,7 +122,28 @@ function CandidateDetails({ candidate }: { candidate: Candidate }) {
 function CandidateRow({ candidate, rank, jobId }: { candidate: Candidate; rank: number; jobId: string }) {
   const [open, setOpen] = useState(false);
   const [confirming, setConfirming] = useState(false);
+  const [opening, setOpening] = useState(false);
+  const [resumeError, setResumeError] = useState<string | null>(null);
   const remove = useDeleteCandidate(jobId);
+
+  // The tab opens first, inside the click, so the browser's popup blocker allows it.
+  async function viewResume() {
+    setResumeError(null);
+    setOpening(true);
+    const tab = window.open("", "_blank");
+    if (tab) tab.opener = null;
+    try {
+      const url = await fetchResumeUrl(jobId, candidate.candidate_id);
+      if (tab) tab.location.href = url;
+      else window.open(url, "_blank", "noopener");
+    } catch (error) {
+      tab?.close();
+      setResumeError(apiErrorMessage(error, "Could not open the resume."));
+    } finally {
+      setOpening(false);
+    }
+  }
+
   return (
     <li className="bg-white rounded-2xl border border-stone-100 shadow-sm p-4">
       <div className="flex items-center justify-between gap-4">
@@ -146,6 +167,13 @@ function CandidateRow({ candidate, rank, jobId }: { candidate: Candidate; rank: 
           >
             {open ? "Hide details" : "Show details"}
           </button>
+          <button
+            onClick={() => void viewResume()}
+            disabled={opening}
+            className="px-3 py-1 text-sm text-primary-600 border border-primary-200 rounded-lg hover:bg-primary-50 disabled:opacity-50"
+          >
+            View resume
+          </button>
           {!confirming && (
             <button
               onClick={() => setConfirming(true)}
@@ -156,6 +184,9 @@ function CandidateRow({ candidate, rank, jobId }: { candidate: Candidate; rank: 
           )}
         </div>
       </div>
+      {resumeError && (
+        <p role="alert" className="mt-3 text-sm text-red-600">{resumeError}</p>
+      )}
       {confirming && (
         <div className="mt-3 flex flex-wrap items-center gap-3 text-sm">
           <span className="text-red-700">Delete this resume and its score permanently?</span>
