@@ -255,7 +255,6 @@ Resumes are personal data. What this app does with them:
 - **Deleting.** Deleting a job removes its files and candidates. Deleting a candidate removes their file and row. An admin can delete all of one user's data from the Users page; it refuses while that user still has jobs, unless the admin chooses to delete them too, and it can preview the counts first. Deletes are permanent. In non-dev environments DynamoDB point-in-time recovery can restore deleted rows for 35 days.
 - **Removing a person's account.** Delete the user's data first, then remove the Cognito account by hand. Check the user id before you delete.
 - **Reassigning jobs.** The new owner id is not looked up in Cognito, so a typo moves jobs to an id nobody can sign in as.
-- **Old uploads.** Files uploaded through the v1 open routes (under `uploads/<uuid>/`) are not removed by any delete.
 - **Logs.** The app does not log resume text or file names. AWS keeps its own records (for example CloudTrail and Textract/Bedrock service logs), which this app does not manage.
 - **The score.** It is decision support, not a hiring decision. A person must make that call.
 
