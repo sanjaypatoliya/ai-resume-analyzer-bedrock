@@ -260,6 +260,13 @@ Resumes are personal data. What this app does with them:
 
 ---
 
+## Support the project
+
+- Star this repository if it helps you. It helps others find it.
+- Tell me how you're using it. Open an issue or a discussion.
+- Mention this project in your docs, blog posts or social media if you build something with it. This is welcome, not required.
+- Report bugs, suggest improvements or open pull requests. For larger changes, please open an issue first.
+
 ## License
 
 MIT
