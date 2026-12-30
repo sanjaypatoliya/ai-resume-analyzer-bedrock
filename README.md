@@ -2,14 +2,6 @@
 
 Create a job, upload resume PDFs for it — AWS Textract extracts the text, Claude scores each resume against the job description and the candidates are ranked by score. Recruiters and admins sign in with Cognito.
 
-<a href="https://www.credly.com/badges/07b72ea4-3385-4c09-9f64-a165cfe8000f"><img src="assets/aws-certified-genai-developer-professional.png" alt="AWS Certified Generative AI Developer – Professional" width="100" align="left"></a>
-
-**Built by Sanjay Patoliya**<br>
-AWS Certified Generative AI Developer – Professional<br>
-[View credential](https://www.credly.com/badges/07b72ea4-3385-4c09-9f64-a165cfe8000f)
-
-<br clear="left">
-
 ---
 
 > [!WARNING]
